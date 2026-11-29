@@ -116,6 +116,10 @@ body.touch #touch{display:block}
 body.touch #startHint{display:none!important}
 #joyBase{position:absolute;width:120px;height:120px;border-radius:50%;background:#ffffff14;border:2px solid #ffffff30;display:none}
 #joyBase.on{display:block}
+/* 觸控：搖桿一直顯示在左下角（淡淡的），手指按下去時移到按下的位置、變清楚；放開回到原位 */
+body.touch #joyBase{display:block;left:calc(28px + env(safe-area-inset-left));top:auto;bottom:calc(var(--slot) + 56px + env(safe-area-inset-bottom));opacity:.5;pointer-events:none;transition:opacity .15s}
+body.touch #joyBase.on{opacity:1;bottom:auto;transition:none}
+body.touch.riding #joyBase:not(.on),body.titleon #joyBase{display:none}
 #joyKnob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;background:#ffffff40;border:2px solid #ffffff70}
 .tbtn{position:absolute;width:58px;height:58px;border-radius:50%;background:#0b0f17a0;border:2px solid #ffffff40;display:grid;place-items:center;backdrop-filter:blur(6px)}
 .tbtn svg{width:26px;height:26px}

@@ -25,9 +25,17 @@ const dot = c => `<i class="dot" style="background:${c}"></i>`;
 // 只有內容真的改變時才重繪 DOM，避免點擊被吞掉、輸入框被覆蓋
 function setHTML(el, h) { if (el && el._h !== h) { el._h = h; el.innerHTML = h; } }
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const TOUCH = matchMedia('(pointer:coarse)').matches || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+// TOUCH：目前是不是用觸控在玩。一開始用裝置特性猜，之後看實際的輸入切換（第一次摸螢幕就換成觸控介面、用滑鼠點一下換回鍵盤滑鼠）：
+// 平板開成電腦版網站、或網頁打開之後才切到手機模擬時，一開始會猜錯，搖桿與教學提示（不能寫 WASD）都要跟著改
+let TOUCH = matchMedia('(pointer:coarse)').matches || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
 const LOW = TOUCH || Math.min(screen.width, screen.height) < 700;
 if (TOUCH) document.body.classList.add('touch');
+function setTouch(on) {
+  on = !!on; if (on === TOUCH) return; TOUCH = on; document.body.classList.toggle('touch', on);
+  try { if (typeof objSig !== 'undefined') objSig = ''; if (typeof COACH !== 'undefined') COACH.sig = null; if (typeof hbSig !== 'undefined') hbSig = ''; if (W.ready) { renderObjective(); renderHotbar(true); } } catch (e) { }
+}
+addEventListener('touchstart', () => setTouch(true), { capture: true, passive: true });
+addEventListener('pointerdown', e => { if (e.pointerType === 'touch' || e.pointerType === 'pen') setTouch(true); else if (e.pointerType === 'mouse' && !e.sourceCapabilities?.firesTouchEvents) setTouch(false); }, { capture: true, passive: true });
 
 /* ---------- 資料 ---------- */
 const ZONES = [
@@ -4618,7 +4626,7 @@ function bindInput() {
   const up = e => {
     if (e.pointerType === 'mouse') IN.hold = false;
     if (e.pointerType === 'touch') return;
-    if (IN.joy && e.pointerId === IN.joy.id) { IN.joy = null; IN.jx = IN.jy = 0; $('#joyKnob').style.transform = ''; $('#joyBase').classList.remove('on'); }
+    if (IN.joy && e.pointerId === IN.joy.id) { IN.joy = null; IN.jx = IN.jy = 0; $('#joyKnob').style.transform = ''; $('#joyBase').classList.remove('on'); $('#joyBase').style.left = $('#joyBase').style.top = ''; }
     if (IN.look && e.pointerId === IN.look.id) { const L0 = IN.look; IN.look = null; if (L0.moved < 12 && performance.now() - L0.t < 350 && !GUI.kind) actAt(L0.sx, L0.sy); }
     if (IN.drag && e.pointerId === IN.drag.id) { const d = IN.drag; IN.drag = null; if (d.moved < 6 && !locked() && !GUI.kind) actAt(d.x, d.y); }
   };
@@ -9263,7 +9271,7 @@ function rideStart(dir, o = {}) {
 }
 // 開始搭車（或滑翔）的共同準備：清掉按鍵與搖桿（下車那一刻不會暴衝）、停下腳步、HUD 讓位
 function rideBegin() {
-  RIDE.hk.clear(); KEYS.clear(); IN.hold = IN.holdE = false; IN.jx = IN.jy = 0; if (IN.joy) { IN.joy = null; $('#joyKnob').style.transform = ''; $('#joyBase').classList.remove('on'); }
+  RIDE.hk.clear(); KEYS.clear(); IN.hold = IN.holdE = false; IN.jx = IN.jy = 0; if (IN.joy) { IN.joy = null; $('#joyKnob').style.transform = ''; $('#joyBase').classList.remove('on'); $('#joyBase').style.left = $('#joyBase').style.top = ''; }
   P.vx = P.vz = 0; P.running = P.sneak = false; P.eye = 1.62; RIDE.lastYaw = P.yaw; document.body.classList.add('riding'); rideUI(true);
 }
 // 上車的曲線與事件（叫車上車、滑翔到門口之後都走這裡）：門沒開就先開、關門、坐下、（左門）挪座、福伯說坐穩、方向燈
@@ -9564,7 +9572,7 @@ function bindTouch(cv) {
   }, { passive: false });
   const end = e => {
     for (const t of e.changedTouches) {
-      if (IN.joy && t.identifier === IN.joy.id) { IN.joy = null; IN.jx = IN.jy = 0; jk.style.transform = ''; jb.classList.remove('on'); }
+      if (IN.joy && t.identifier === IN.joy.id) { IN.joy = null; IN.jx = IN.jy = 0; jk.style.transform = ''; jb.classList.remove('on'); jb.style.left = jb.style.top = ''; }
       if (IN.look && t.identifier === IN.look.id) { const L0 = IN.look; IN.look = null; if (e.type === 'touchend' && L0.moved < 12 && performance.now() - L0.t < 350 && !GUI.kind) actAt(L0.sx, L0.sy); }
     }
   };
