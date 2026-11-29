@@ -29,7 +29,7 @@ export default function Pause() {
           <button type="button" data-act="saveNow"><Icon name="save" /><b>儲存遊戲</b><small>上次 {g.fmtTime(S.last)}</small></button>
           <button type="button" data-act="sec" data-sec="map"><Icon name="map" /><b>翻到地圖</b><small>{mv ? `走過 ${mv.pct}%` : ''}{mv && !mv.touch ? '・M' : ''}</small></button>
           <button type="button" data-act="help"><Icon name="keyboard" /><b>操作說明</b><small>鍵盤與觸控</small></button>
-          <button type="button" data-act="home" disabled={!!g.riding}><Icon name="home" /><b>{(g.riding ? g.rideDir === 'c2v' : g.inCity) ? '搭計程車回月光谷' : '回到中央平地'}</b><small>{g.riding ? '已經在車上了' : g.inCity ? '直接坐進招呼站的車' : '回到入口'}</small></button>
+          <button type="button" data-act="home" disabled={!!g.riding || !!g.isleAir}><Icon name="home" /><b>{g.isleAir ? '正在滑翔回去' : g.isle ? '搭熱氣球回中央平地' : (g.riding ? g.rideDir === 'c2v' : g.inCity) ? '搭計程車回月光谷' : '回到中央平地'}</b><small>{g.isleAir ? '撐著傘慢慢落下' : g.isle ? '從雲港的碼頭下去' : g.riding ? '已經在車上了' : g.inCity ? '直接坐進招呼站的車' : '回到入口'}</small></button>
           {user?.admin && <a href="/admin" target="_blank" rel="noopener"><Icon name="shield" /><b>管理後台</b><small>允許名單與玩家</small></a>}
         </div>
 
@@ -108,6 +108,17 @@ export default function Pause() {
             <button type="button" className="nb-btn" data-act="devMoon">
               {(() => { const n = [0, 1, 2, 3].filter((i) => ((S.moon?.l ?? 0) >> i) & 1).length; return n < 4 ? `月光：點亮遺跡的下一根石柱（${n}/4）` : '月光：撥到入夜、演一次巨樹開花'; })()}
             </button>
+            {/* 第 5 堂空島（public/game/sky.js 的 isleDev）：傳送、跳主線步數、風暴王、時間、效能數字、重設 */}
+            <div className="rx-room-hd"><b>空島</b><span className="tag">{g.isle ? `在空島上・第 ${g.isleSt ?? 0} 步` : `主線第 ${g.isleSt ?? 0} 步`}</span></div>
+            <div className="rx-dev-row">
+              {[['tp:P', '雲港'], ['tp:R', '牧場'], ['tp:W', '彩虹'], ['tp:B', '風鈴'], ['tp:S', '風暴台'], ['tp:M', '月光之巔'], ['tp:G', '回地面']].map(([k, t]) => <button key={k} type="button" className="nb-btn" data-act="devSky" data-k={k}>{t}</button>)}
+            </div>
+            <div className="rx-dev-row">
+              {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((n) => <button key={n} type="button" className="nb-btn" data-act="devSky" data-k={`st:${n}`} aria-pressed={(g.isleSt ?? 0) === n}>步 {n}</button>)}
+            </div>
+            <div className="rx-dev-row">
+              {[['boss:0', '風暴王一'], ['boss:1', '風暴王二'], ['boss:2', '風暴王三'], ['bwin', '打贏'], ['time:day', '白天'], ['time:dusk', '黃昏'], ['time:night', '夜晚'], ['perf', '效能數字'], ['reset', '重設空島']].map(([k, t]) => <button key={k} type="button" className="nb-btn" data-act="devSky" data-k={k}>{t}</button>)}
+            </div>
           </section>
         )}
       </div>

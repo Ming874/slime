@@ -14,15 +14,18 @@ export type State = {
   zones: string[]; packs: string[]; up: Record<string, number>; own: Record<string, boolean>; codex: Record<string, { made: number; a?: number }>; // a＝親手做的 A 級以上件數（熟練代工）
   ship?: Ship[]; wish?: Record<string, number>; shopSeen?: Record<string, number>;
   moon?: { l: number; b: number }; // 第二幕「月光回來」（public/game/story.js）：遺跡四根石柱亮了哪幾根（位元）、巨樹開過花沒
+  sky?: SkyState; // 第 5 堂空島（public/game/sky.js 的 isleFresh／isleSan；欄位總表見 docs/lesson5-impl-plan.md 2.14）
   reviews: Review[]; hb: number; done: boolean; wk: { w: number; done: number[] }; name?: string; last: number; sound: boolean; sens: number; vol?: { music: number; sfx: number }; quality?: string; avatar?: string;
 };
+// 空島存檔：核心欄位固定，其餘由各模組登記（介面只透過 SlimeGame.isleUi 讀，不直接依賴這些欄位）
+export type SkyState = { v: number; at: string; seen: number; map: string; fx: number; st?: number; ul?: number; [k: string]: unknown };
 type Up = { name: string; desc: string; max: number; mach?: number; need?: string };
 type Own = { name: string; cost: number; shop: string; desc: string };
 
 export type Game = {
   S: State; M: { sp: string | null; active?: boolean }; BN: { busy: boolean; gift?: number }; NET: { on: boolean; me: string; players: Map<string, { name: string; color: string; show?: { sp: string; cut?: string; cr: number }[] }> };
   trend: { sp: string | null }; invSel: number | null; tab: string; kind: string | null; likeT: () => Record<string, number>;
-  title: { on: boolean; mp?: boolean; pg?: string; slot?: number }; inCity?: boolean; riding?: boolean; rideDir?: string; hasSave: () => boolean; saveCount?: () => number; fmtTime: (t?: number) => string; SENS_N: string[]; XP_LV: number[]; xpLevel: (xp: number) => number;
+  title: { on: boolean; mp?: boolean; pg?: string; slot?: number }; inCity?: boolean; riding?: boolean; rideDir?: string; isle?: boolean; isleAir?: boolean; isleLive?: boolean; isleSt?: number; isleUi?: (k: string) => unknown; ISLE_IDS?: string[]; /* 第 5 堂空島（public/game/sky.js） */ hasSave: () => boolean; saveCount?: () => number; fmtTime: (t?: number) => string; SENS_N: string[]; XP_LV: number[]; xpLevel: (xp: number) => number;
   SP: Record<string, Species>; SPECIES: Species[]; ZONES: { id: string; name: string; acc: string }[]; RAR: ({ n: string; c: string } | null)[];
   UPS: Record<string, Up>; OWN: Record<string, Own>; PACKS: Record<string, { name: string; cost: number }>;
   DECO: Record<string, { n: string; c: string; pack: string; v: number }>; CUTS: Record<string, { n: string; col: string; desc: string; pm: number }>;

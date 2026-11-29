@@ -1,0 +1,3 @@
+/* 第 5 堂空島的樣式（class 合約見 docs/lesson5-impl-plan.md 2.16；M0 由 A0 建空殼，之後歸 A8 介面）。
+   .isle-btn（觸控圓鈕，同 #btnJump 的尺寸）、#isleBtnBow、#isleBtnBowX、#btnAct[data-mode="bow"]、#islePerf（開發者效能框）、.isle-note（世界裡的手寫便條） */
+#islePerf { position: fixed; left: 8px; top: 8px; z-index: 30; padding: 4px 8px; border-radius: 6px; background: rgba(15, 23, 42, .72); color: #e2e8f0; font: 11px/1.4 ui-monospace, Menlo, monospace; pointer-events: none; white-space: nowrap; }

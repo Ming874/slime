@@ -64,6 +64,7 @@ const SPECIES = [
   { id: 'frostb', name: '霜鈴史萊姆', zone: 'snow', color: '#e3f1ff', rar: 3, price: 48, w: 0, cave: 'ice', look: 'ice' },
   // 月光史萊姆：只在夜晚的月光洞窟湖邊出現，身體半透明、跟著月光明暗；做成的捏捏帶柔和的光（夜行種，直播加成）
   { id: 'moonl', name: '月光史萊姆', zone: 'forest', color: '#e4dcff', color2: '#a5b4fc', rar: 4, price: 44, w: 0, cave: 'moon', night: true, look: 'aurora' },
+  ...ISLE_SPECIES, // 第 5 堂空島種（sky-slimes.js）：一律接在最後（多人 sl 用索引傳種類）
 ];
 const SP = Object.fromEntries(SPECIES.map(s => [s.id, s]));
 const HOSPITAL_FEE = 20; // 醫院診療費
@@ -76,7 +77,7 @@ const CUTS = {
   heart: { n: '愛心', marks: 4, tol: 1, pm: 1.2, wear: 1, th: .16, col: '#f9a8d4', shape: 'heart', desc: '造型・觀眾愛' },
 };
 const cutMul = p => (p.cut && CUTS[p.cut] ? CUTS[p.cut].pm * (.92 + .16 * (p.cq || 0)) : 1) * (p.wonky ? .6 : 1);
-const wearOf = p => p.cut && CUTS[p.cut] ? CUTS[p.cut].wear : 1;
+const wearOf = p => (p.cut && CUTS[p.cut] ? CUTS[p.cut].wear : 1) * ((SP[p.sp] && SP[p.sp].wear) || 1); // 空島：雲朵的捏捏比較耐（輕盈）
 const short = id => SP[id].name.replace('史萊姆', '');
 // v＝每個零件讓售價（與需求）加幾成。售價會乘上 (1＋裝飾)，而零件包買了以後零件不用錢、每個作品都會放滿 6 個，所以各包只差一點：
 // 基本包 6 個 +42%（四捨五入到整數元以後仍 ≥ +30%，第 7.1 節的驗收）、稜鏡包最多 +60%。改版前裝飾只影響需求、最多 +150%，照搬會讓後期收入翻四倍
@@ -88,10 +89,11 @@ const DECO = {
   dodeca: { n: '稜鏡', v: .10, pack: 'prism', c: '#e879f9', metal: 1 }, helix: { n: '螺旋', v: .10, pack: 'prism', c: '#818cf8', glow: 1 }, halo: { n: '光環', v: .09, pack: 'prism', c: '#fbbf24', glow: 1 },
   // 苔光（第 4 堂 06）：山洞裡摘的發光苔蘚，放在捏捏上會微微發光；不是零件包，每放一個用掉一份（S.cave.mossN）
   moss: { n: '苔光', v: .08, pack: 'cave', c: '#86efac', glow: 1 },
+  ...ISLE_DECO, // 第 5 堂空島的零件（虹片等，sky-slimes.js）
 };
-const PACKS = { metal: { name: '金屬零件包', cost: 200 }, glass: { name: '水晶零件包', cost: 500 }, neon: { name: '霓虹零件包', cost: 1500 }, prism: { name: '稜鏡零件包', cost: 3000 } };
+const PACKS = { metal: { name: '金屬零件包', cost: 200 }, glass: { name: '水晶零件包', cost: 500 }, neon: { name: '霓虹零件包', cost: 1500 }, prism: { name: '稜鏡零件包', cost: 3000 }, ...ISLE_PACKS }; // 空島的零件包（isle:1 不進網購、市集）
 const UPS = {
-  net: { name: '採集吸取器', desc: '裝在手腕上，每一級每次採集多得 1 份凝膠', base: 120, max: 4 },
+  net: { name: '採集吸取器', desc: '裝在手腕上，每一級每次採集多得 1 份凝膠（空島的史萊姆是雲、光和聲音做的，吸不起來）', base: 120, max: 4 },
   slicer: { name: '切片機升級', desc: '切片的判定範圍更寬', base: 150, max: 5, mach: 1, need: 'slicer' },
   coater: { name: '糖晶滾筒機升級', desc: '綠色控速區間更寬', base: 180, max: 5, mach: 1, need: 'coater' },
   dryer: { name: '乾燥烘箱升級', desc: '目標溫度區間更寬', base: 210, max: 5, mach: 1, need: 'dryer' },
@@ -141,7 +143,7 @@ const NPC_IDS = ['yun', 'chen', 'zhe', 'mei', 'jie', 'lin', 'yu', 'leo', 'kai', 
 // 宅配（氣球木箱）的機器與四間店：sanitize 在存檔區就要用，所以放在這裡（OWN、SHOPS 在後面才宣告，讀檔時還在暫時死區）
 const SHIP_KEYS = ['slicer', 'coater', 'dryer', 'decor', 'live', 'bow'], SHOP_IDS = ['mach', 'mall', 'gear', 'arms'];
 // 收進手帳的紙：sanitize 在讀檔時就執行，比 PAPERS 早（還在暫時死區，用到會丟例外、被 load() 當成壞檔而開新遊戲），所以只能用這裡的字串白名單
-const PAPER_IDS = /^(granny|gift|pc_(coast|volcano|snow)|sk_(forest|coast|volcano|snow|city)|note[0-2]|hole|bottle|info_(tree|light|ice)|arms|live|gn[1-8]|moon|branch|dream|mural_(sea|lava|ice|moon)|storm_hint|storm|range_note|sky_[a-z]{1,10})$/, ROAD_IDS = ['coast', 'volcano', 'snow'];
+const PAPER_IDS = /^(granny|gift|pc_(coast|volcano|snow|sky)|sk_(forest|coast|volcano|snow|city|sky)|note[0-2]|hole|bottle|info_(tree|light|ice)|arms|live|gn[1-8]|moon|branch|dream|mural_(sea|lava|ice|moon)|fest|isle_[a-z0-9_]{1,16}|storm_hint|storm|range_note|sky_[a-z]{1,10})$/, PAPER_MAX = 64, ROAD_IDS = ['coast', 'volcano', 'snow'];
 // 奶奶的筆記（gn1～gn8，6.1）：手帳裡那張紙 → 算進哪一個小秘密（前綴＝手帳上標的地方：home 工坊、cave 山洞）；讀檔時找到過的就補進手帳（同樹洞的紙條）
 const GN_EGG = { gn1: 'home_gn1', gn2: 'home_gn2', gn3: 'forest_gn', gn4: 'coast_gn', gn5: 'volcano_gn', gn6: 'snow_gn', gn7: 'cave_gn1', gn8: 'cave_gn2' };
 const SAVE_KEY = 'slime_world_v1';
@@ -167,7 +169,7 @@ function fresh() {
     out: 0, // 網站貨架旁出貨箱裡還沒寄出的包裹（玩家回到工坊附近時綁上氣球飛走）
     altN: 0, // 「按 Alt 放開滑鼠」提示出現過幾次（只在前 3 次鎖定滑鼠時出現）
     moon: { l: 0, b: 0 }, // 第二幕「月光回來」（story.js）：遺跡四根石柱亮了哪幾根（位元）、巨樹開過花沒
-    sky: skyFresh(), // 第 5 堂空島（sky.js）：到過空島、雲橋、博物館階段、風暴王、靶場、每日上限
+    sky: isleFresh(), // 第 5 堂空島（sky.js）：存檔根 S.sky（主筆裁定 D1）
   };
 }
 // 讀檔時修正壞掉或過舊的資料，避免任何一筆異常資料讓遊戲當掉
@@ -200,7 +202,7 @@ function sanitize(o) {
   if (!('xp' in o)) s.xp = Math.round((+o.fans || 0) * 2 + (+o.sales || 0) * 2); s.xp = Math.max(0, Math.floor(+s.xp) || 0);
   s.hb = clamp(Math.floor(+s.hb) || 0, 0, 8); s.sens = clamp(Math.floor(+s.sens) || 0, 0, 2);
   // 已購買的設備：只保留有效項目；改版前（設備內建）的舊存檔自動補發
-  const OWN_KEYS = ['slicer', 'coater', 'dryer', 'decor', 'live', 'coat', 'sword', 'bow', 'umb'], OLD_OWN = ['slicer', 'coater', 'dryer', 'decor', 'live'];
+  const OWN_KEYS = ['slicer', 'coater', 'dryer', 'decor', 'live', 'coat', 'sword', 'bow', 'umb', ...Object.keys(ISLE_OWN)], OLD_OWN = ['slicer', 'coater', 'dryer', 'decor', 'live'];
   if (!o.own || typeof o.own !== 'object') { s.own = {}; if (o.seen && ((+o.sales || 0) > 0 || Object.values(obj(o.codex)).some(c => c && c.made > 0))) { OLD_OWN.forEach(k => s.own[k] = true); s.ownMigrated = true; } }
   else s.own = Object.fromEntries(Object.entries(o.own).filter(([k, v]) => OWN_KEYS.includes(k) && v).map(([k]) => [k, true]));
   // 已經解鎖雪原的舊存檔：補發保暖衣，避免被突然擋在雪原外面
@@ -232,8 +234,8 @@ function sanitize(o) {
   s.letter = 'letter' in o ? (o.letter ? 1 : 0) : (o.seen ? 1 : 0);
   { const pp = [], had = new Set();
     arr(o.papers).forEach(p => { if (!p || typeof p.id !== 'string' || !PAPER_IDS.test(p.id) || (p.id !== 'live' && had.has(p.id))) return; had.add(p.id); const r = { id: p.id, t: Math.max(0, +p.t || 0) }; if (p.id === 'live') r.d = Object.fromEntries(['n', 'inc', 'tip', 'fan', 'sec', 't'].map(k => [k, Math.max(0, Math.floor(+obj(p.d)[k]) || 0)])); pp.push(r); });
-    const lv = pp.filter(p => p.id === 'live'); s.papers = pp.filter(p => p.id !== 'live' || lv.indexOf(p) >= lv.length - 6).slice(-40);
-    const add = id => { if (s.papers.length < 40 && !s.papers.some(p => p.id === id)) s.papers.push({ id, t: 0 }); };
+    const lv = pp.filter(p => p.id === 'live'); s.papers = pp.filter(p => p.id !== 'live' || lv.indexOf(p) >= lv.length - 6).slice(-PAPER_MAX);
+    const add = id => { if (s.papers.length < PAPER_MAX && !s.papers.some(p => p.id === id)) s.papers.push({ id, t: 0 }); };
     if (!Array.isArray(o.papers)) { if (s.letter) add('granny'); if (s.tutDone && o.seen) add('gift'); ROAD_IDS.forEach(z => { if (s.zones.includes(z)) add('pc_' + z); }); }
     arr(obj(o.q).notes).forEach(i => { if ([0, 1, 2].includes(i)) add('note' + i); }); if (s.eggs.includes('forest_note')) add('hole'); if (s.eggs.includes('coast_bottle')) add('bottle'); Object.keys(GN_EGG).forEach(k => { if (s.eggs.includes(GN_EGG[k])) add(k); }); } // 撿過的紙條、讀過的樹洞紙條、瓶中信與奶奶的筆記（手上讀完才收進手帳，讀檔時補上漏收的）
   s.jrSeen = Math.max(0, +s.jrSeen || 0); s.ppN = clamp(Math.floor(+s.ppN) || 0, 0, 99);
@@ -243,8 +245,8 @@ function sanitize(o) {
   s.roads = Object.fromEntries(Object.entries(obj(o.roads)).filter(([k, v]) => ROAD_IDS.includes(k) && v).map(([k]) => [k, 1]));
   s.cave = caveSan(o.cave); // 山洞：走過哪些洞、拍過的壁畫、苔蘚（caves.js）
   s.map = nmSan(o.map); // 手繪地圖走過的格子（map.js）：舊存檔沒有＝白紙
-  s.sky = skySan(o.sky); if (s.done && s.sky.museum < 4) s.sky.museum = 4; // 第 5 堂空島（sky.js）；改版前已經開館的存檔視為博物館已經蓋好
   s.moon = moonSan(o.moon, s.codex); // 遺跡的四根石柱（story.js）：舊存檔依圖鑑補亮該亮的柱子
+  s.sky = isleSan(o.sky, s, okP, fixP); // 第 5 堂空島（sky.js）：其他欄位清好之後才清（展台作品要和 stock／web／show 比 id）
   return s;
 }
 function load() {
@@ -264,7 +266,7 @@ function saveCloud() { save(); cloud('now'); }
 const GEL_OUT = {};
 const gelOut = (sp, n) => { if (!sp) return; GEL_OUT[sp] = (GEL_OUT[sp] || 0) + n; if (GEL_OUT[sp] <= 0) delete GEL_OUT[sp]; };
 function saveJSON() { const ks = Object.keys(GEL_OUT); ks.forEach(k => S.gel[k] = (S.gel[k] || 0) + GEL_OUT[k]); try { return JSON.stringify(S); } finally { ks.forEach(k => S.gel[k] -= GEL_OUT[k]); } }
-function save() { if (NOSAVE || resetting || (window.SlimeCloud && SlimeCloud.frozen)) return; S.last = Date.now(); if (P) S.pos = RIDE.on && RIDE.safe ? RIDE.safe : { x: P.x, z: P.z, yaw: P.yaw, y: +P.y.toFixed(2) }; try { localStorage.setItem(SAVE_KEY, saveJSON()); saveWarned = false; cloud(); } catch (e) { if (!saveWarned) { saveWarned = true; setTimeout(() => toast('無法儲存進度：瀏覽器的儲存空間已滿或被停用（無痕模式？）'), 0); } } } // 搭車中存安全的站位（換邊前＝上車的地方、換邊後＝目的地的下車處），重新整理不會卡在山裡
+function save() { if (NOSAVE || resetting || (window.SlimeCloud && SlimeCloud.frozen)) return; S.last = Date.now(); if (P) { const ip = RIDE.on && RIDE.safe ? null : isleSavePos(); S.pos = RIDE.on && RIDE.safe ? RIDE.safe : ip || { x: P.x, z: P.z, yaw: P.yaw, y: +P.y.toFixed(2) }; } try { localStorage.setItem(SAVE_KEY, saveJSON()); saveWarned = false; cloud(); } catch (e) { if (!saveWarned) { saveWarned = true; setTimeout(() => toast('無法儲存進度：瀏覽器的儲存空間已滿或被停用（無痕模式？）'), 0); } } } // 搭車中存安全的站位（換邊前＝上車的地方、換邊後＝目的地的下車處），重新整理不會卡在山裡
 
 /* ---------- 經濟公式 ---------- */
 const trend = { sp: null };
@@ -294,7 +296,7 @@ function fair(p, ch) { if (p.crude) return 12; const sp = SP[p.sp]; return sp.pr
 const refPrice = (p, ch) => p.crude ? 10 : SP[p.sp].price * PRICE_K * (CH[ch] || 1) * trendMul(p.sp) * cutMul(p);
 const pace = (p, ch) => demand(refPrice(p, ch), fair(p, ch));
 const demand = (price, f) => clamp(1.5 - 0.75 * price / Math.max(1, f), 0, 1.3);
-const unlockedSpecies = () => SPECIES.filter(s => S.zones.includes(s.zone));
+const unlockedSpecies = () => SPECIES.filter(s => S.zones.includes(s.zone) && !s.sky); // 空島種不進養殖槽、巨型史萊姆、流行色、週訂單、咖啡館
 function addMoney(n) { S.money += n; if (n > 0) S.earned += n; }
 function discover(id) { if (!S.codex[id]) { S.codex[id] = { seen: true, made: 0 }; if (typeof gainXP === 'function' && S.seen) gainXP(10, '發現新種類'); } }
 function makeProduct(spId, crisp, crude) { const p = { id: S.nextId++, sp: spId, crisp, dur: 100, deco: [], cracks: [] }; if (crude) p.crude = true; discover(spId); S.codex[spId].made++; moonMade(spId); return p; } // moonMade：那一區第一個稀有捏捏點亮遺跡的一根石柱（story.js）
@@ -801,7 +803,7 @@ function makeJelly(seg = 18, world = false) {
   return { group, mesh: m, ov, geo, base, nor, base0: base.slice(), off: new Float32Array(n), vel: new Float32Array(n), groups: [...map.values()].filter(a => a.length > 1), cv, tex, dg, decoMeshes: [], n, sp: null, shape: '' };
 }
 function jellyColors(J, sp) {
-  J.lastSp = sp; if (J.sp === sp.id) return; J.sp = sp.id;
+  J.lastSp = sp; if (J.sp === sp.id) return; J.sp = sp.id; if (sp.grad && isleJelly(J, sp)) return; // 空島：彩虹的漸層凝膠
   const col = J.geo.attributes.color, c1 = new THREE.Color(sp.color), c2 = new THREE.Color(sp.color2 || sp.color), wh = new THREE.Color('#ffffff'), t = new THREE.Color();
   for (let i = 0; i < J.n; i++) { const x = J.base[i * 3], y = J.base[i * 3 + 1]; t.copy(c1).lerp(c2, clamp((x + y) / 4 + .5, 0, 1)).lerp(wh, clamp(y * .12 + .05, 0, .2)); col.setXYZ(i, t.r, t.g, t.b); }
   col.needsUpdate = true; if (J.mesh.material.attenuationColor) J.mesh.material.attenuationColor.set(sp.color);
@@ -1873,7 +1875,7 @@ function buildClouds() {
     for (let k = 0; k < n; k++) { const px = (k - n / 2) * 1.3 + rd() - .5, py = rd() * .7, pz = rd() * 1.8 - .9, s = 1.1 + rd() * 1.1 - Math.abs(k - n / 2) * .12; p.push([px, py, pz, s * 1.4, s * (.8 + rd() * .35), s * 1.15]); }
     clouds.push({ x: (rd() - .5) * 560, y: 42 + rd() * 26, z: (rd() - .5) * 560, s: 2.2 + rd() * 2.6, v: .8 + rd() * .9, p, o: total }); total += n;
   }
-  const im = new THREE.InstancedMesh(cg, cm, total); im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); W.scene.add(im);
+  const im = new THREE.InstancedMesh(cg, cm, total); im.frustumCulled = false; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); W.scene.add(im); W.clouds = im; // 空島：拍俯瞰貼圖要藏、撐傘穿過舊雲要查位置
   const a = im.instanceMatrix.array;
   const put = c => c.p.forEach(([px, py, pz, sx, sy, sz], k) => { const j = (c.o + k) * 16; a.fill(0, j, j + 16); a[j] = sx * c.s; a[j + 5] = sy * c.s; a[j + 10] = sz * c.s; a[j + 12] = c.x + px * c.s; a[j + 13] = c.y + py * c.s; a[j + 14] = c.z + pz * c.s; a[j + 15] = 1; });
   clouds.forEach(put); im.instanceMatrix.needsUpdate = true;
@@ -2249,7 +2251,7 @@ function buildParticles() {
     volcano: ['rise', '#fb923c', .16, THREE.AdditiveBlending, 0, 1], snow: ['fall', '#ffffff', .18, THREE.NormalBlending, 0, .9] };
   let cur = '', curZ = '', opT = 1;
   W.anim.push((dt, t) => {
-    const b = (!TITLE.on && W.zoneNow) || domBiome(P.x, P.z), nite = DN.night > .3, key = b === 'city' || inCity() ? '' : b === 'forest' ? (nite ? 'firefly' : 'pollen') : b === 'coast' ? (nite ? 'firefly' : 'coast') : b; // 看 W.zoneNow：出洞那一格和音樂、地名字卡一起換
+    const b = (!TITLE.on && W.zoneNow) || domBiome(P.x, P.z), nite = DN.night > .3, key = b === 'city' || b === 'sky' || inCity() ? '' : b === 'forest' ? (nite ? 'firefly' : 'pollen') : b === 'coast' ? (nite ? 'firefly' : 'coast') : b; // 看 W.zoneNow：出洞那一格和音樂、地名字卡一起換
     const zch = b !== curZ; curZ = b; pts.visible = !!key && !QL.noParts; if (!pts.visible) return;
     if (key !== cur) { cur = key; const k = K[key]; U.col.value.set(k[1]); U.size.value = k[2]; mat.blending = k[3]; U.blink.value = k[4]; mat.needsUpdate = true; opT = k[5]; U.op.value = zch ? 0 : opT; } // 換區那一格：新的粒子 0.8 秒淡入（日夜交替照舊直接換）
     if (U.op.value < opT) U.op.value = Math.min(opT, U.op.value + dt * opT / .8);
@@ -2576,7 +2578,7 @@ function nookRock(M) {
 function starStep(dt) {
   NK.starCd = Math.max(0, NK.starCd - dt);
   const r = Math.max(Math.abs(P.x), Math.abs(P.z)) / K;
-  NK.look = r < 42 && DN.night > .7 && P.pitch > .5 && !GUI.kind ? NK.look + dt : 0;
+  NK.look = r < 42 && !ISLE.on && !ISLE.high && DN.night > .7 && P.pitch > .5 && !GUI.kind ? NK.look + dt : 0;
   if (NK.look > 3 && NK.starT < 0 && !NK.starCd) {
     if (!NK.star) {
       const c = document.createElement('canvas'); c.width = 256; c.height = 16; const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 256, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(.85, 'rgba(220,235,255,.8)'); gr.addColorStop(1, 'rgba(255,255,255,1)');
@@ -3368,7 +3370,7 @@ function buildRacks(g) {
   [-3.5, -5, -6.5, -8].forEach(z => { const y = G(MX0, z); cyl(.42, .5, 1, 18, ped, MX0, y + .5, z, g); cyl(.46, .46, .05, 18, trim, MX0, y + 1.02, z, g);
     const J = makeJelly(6, true); J.ov.visible = false; J.group.scale.setScalar(.3); J.group.position.set(MX0, y + 1.36, z); J.group.visible = false; g.add(J.group); W.musJ.push(J); addCol({ x: MX0, z, r: .5 }); });
   addInter(hitBox(1.6, 2.2, 6.4, MX0, G(MX0, -5.75) + 1.1, -5.75, g), 'station', 'museum', '展示場');
-  W.musLabel = textSprite(S.done ? '夢想捏捏博物館' : '展示場', '#fbbf24'); W.musLabel.position.set(MX0, G(MX0, -5.75) + 3.2, -5.75); g.add(W.musLabel);
+  W.musLabel = textSprite(S.done && !(ISLE_LIVE && S.sky && S.sky.fest >= 3) ? '夢想捏捏博物館' : '展示場', '#fbbf24'); W.musLabel.position.set(MX0, G(MX0, -5.75) + 3.2, -5.75); g.add(W.musLabel);
 }
 function rackFrame(dyn, tiers, gap, mat, matD) {
   dyn.children.slice().forEach(c => { dyn.remove(c); if (c.geometry && !c.userData.shared) c.geometry.dispose(); });
@@ -3430,7 +3432,7 @@ function parcelSync() {
   const im = W.outIM; if (!im) return; const n = Math.min(OUTBOX.n, S.out || 0);
   for (let i = 0; i < n; i++) im.setMatrixAt(i, parcelAt(i)); im.count = n; im.visible = n > 0; im.instanceMatrix.needsUpdate = true;
 }
-const nearBase = (r, x = OUTBOX.x, z = OUTBOX.z) => !!P && !inCity() && !CV.c && Math.hypot(P.x - x, P.z - z) < r;
+const nearBase = (r, x = OUTBOX.x, z = OUTBOX.z) => !!P && !inCity() && !CV.c && !ISLE.on && !ISLE.high && Math.hypot(P.x - x, P.z - z) < r;
 function webSold(r) {
   note('web', '', { n: 1, inc: r.price, fmt: e => e.n > 1 ? `網站賣出 ${e.n} 件，+${fmt(e.inc)}` : `網站賣出${short(r.sp)}捏捏，+${fmt(r.price)}　${'★'.repeat(r.stars)}` });
   S.out = Math.min(99, (S.out || 0) + 1); if (S.out <= OUTBOX.n) OUTBOX.pop = { i: S.out - 1, t: 0 }; parcelSync();
@@ -3488,7 +3490,7 @@ function trendFlag() {
 }
 /* 站上舞台就開直播，走下舞台就結束（只結束「站上去自動開始」的那一場） */
 function stageStep() {
-  if (!S.own.live || !P || GUI.kind || TITLE.on || inCity() || L.watch) { return; }
+  if (!S.own.live || !P || GUI.kind || TITLE.on || inCity() || L.watch || ISLE.on || ISLE.high) { return; }
   const d = Math.hypot(P.x - BASE.live[0], P.z - BASE.live[1]);
   if (d < 1.65 && !W.onStage) {
     W.onStage = true; if (L.on) return;
@@ -3868,7 +3870,7 @@ function renderQuest() { ui('inv'); } // 探索日誌在背包分頁裡（compon
    行為：跳躍移動（蓄力→起跳→落地回彈）、注意到玩家、好奇靠近、稀有種怕生逃跑（潛行可接近）、休息打盹、表情泡泡
    ============================================================ */
 const SL_H = 1.22;
-let SLIME_GEO = null; const SCACHE = {};
+let SLIME_GEO = null, SLIME_GEO_LO = null; const SCACHE = {};
 // 史萊姆外形：圓潤軟糖頂＋略為外擴、帶不規則波紋的黏液裙邊；底部在 y=0
 function surf(x, y, z) {
   const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l;
@@ -3879,9 +3881,13 @@ function surf(x, y, z) {
   R *= 1 + .035 * lw * (Math.sin(a * 5 + 1.3) * .6 + Math.sin(a * 3 - .7) * .4);
   return new THREE.Vector3(rho > 1e-6 ? x / rho * R : 0, Y, rho > 1e-6 ? z / rho * R : 0);
 }
-function slimeGeo() {
-  if (SLIME_GEO) return SLIME_GEO;
-  const g = new THREE.SphereGeometry(1, LOW ? 40 : 64, LOW ? 28 : 44), p = g.attributes.position, nr = g.attributes.normal, e = .004;
+function slimeGeo(lo) { // lo＝低面數身體（空島種：一般 32×22、LOW 24×16，主筆裁定 D4）
+  if (lo) return SLIME_GEO_LO || (SLIME_GEO_LO = slimeBody(LOW ? 24 : 32, LOW ? 16 : 22));
+  return SLIME_GEO || (SLIME_GEO = slimeBody(LOW ? 40 : 64, LOW ? 28 : 44));
+}
+function slimeBody(ws, hs) {
+
+  const g = new THREE.SphereGeometry(1, ws, hs), p = g.attributes.position, nr = g.attributes.normal, e = .004;
   const d = new THREE.Vector3(), t1 = new THREE.Vector3(), t2 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), ax = new THREE.Vector3(1, 0, 0);
   // 法線以解析方式計算（避免球體接縫處的光影斷層）
   for (let i = 0; i < p.count; i++) {
@@ -3892,7 +3898,7 @@ function slimeGeo() {
     p.setXYZ(i, s0.x, s0.y, s0.z); nr.setXYZ(i, n.x, n.y, n.z);
   }
   g.computeBoundingBox(); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .6, 0), 1.8);
-  return SLIME_GEO = g;
+  return g;
 }
 // 各品種的配色與花紋
 const SLOOK = {
@@ -3907,6 +3913,7 @@ const SLOOK = {
   glowgrass: { pat: 0, c2: '#ecfccb', deep: '#0f766e', iris: '#134e4a', rim: '#d9f99d', core: '#fefce8' },
   nightcoral: { pat: 3, c2: '#fbcfe8', deep: '#6d28d9', iris: '#3b0764', rim: '#ede9fe', core: '#fdf4ff' },
   ember: { pat: 4, c2: '#fecaca', deep: '#7f1d1d', iris: '#450a0a', rim: '#fed7aa', core: '#fff7ed' },
+  ...ISLE_LOOK, // 第 5 堂空島種的配色（sky-slimes.js）
 };
 /* ---------- 著色器 ---------- */
 const SL_DEFORM = `
@@ -4167,6 +4174,7 @@ function MQn(p, n, sx = 1, sy = sx, sz = sx, spin = 0) {
   return new THREE.Matrix4().compose(p, q, new THREE.Vector3(sx, sy, sz));
 }
 function slimeFeat(sp, F, ud) {
+  if (sp.sky && isleFeat(sp, F, ud)) return; // 空島種的配件（sky-slimes.js）
   const R = SCACHE[sp.id] || (SCACHE[sp.id] = {}), once = (k, fn) => R[k] || (R[k] = fn());
   const add = (geoK, gfn, matK, mfn, x = 0, y = 0, z = 0) => { const m = mesh(once(geoK, gfn), once(matK, mfn), x, y, z, F); m.castShadow = !LOW; return m; };
   const phys = o => () => new THREE.MeshPhysicalMaterial(Object.assign({ vertexColors: true, roughness: .3, clearcoat: 1, clearcoatRoughness: .15 }, o));
@@ -4217,7 +4225,7 @@ function slimeFeat(sp, F, ud) {
     ud.halo = mesh(once('h', () => new THREE.TorusGeometry(.3, .026, 10, 48).rotateX(Math.PI / 2)), once('hm', () => new THREE.MeshBasicMaterial({ color: sp.rar >= 4 ? '#fde047' : '#f0abfc' })), 0, SL_H + .45, 0, F);
   }
 }
-function slimeMesh(sp) {
+function slimeMesh(sp, lo) { // lo＝空島種：低面數身體、不投影（D4）
   const L0 = SLOOK[sp.id] || SLOOK[sp.look] || SLOOK.grass, g = new THREE.Group(), col = new THREE.Color(sp.color), C = k => new THREE.Color(k);
   const c1 = col.clone().offsetHSL(rnd(-.012, .012), rnd(-.04, .04), rnd(-.025, .025));
   const U = {
@@ -4228,7 +4236,7 @@ function slimeMesh(sp) {
     uMisc: { value: new THREE.Vector4(L0.pat, .88, 0, 0) },
     uBub: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(rnd(-.35, .35), Math.random(), rnd(-.3, .25), rnd(.035, .075))) },
   };
-  const body = new THREE.Mesh(slimeGeo(), slimeMat(U)); body.castShadow = !LOW; body.receiveShadow = !LOW; if (!LOW) body.customDepthMaterial = slimeDepthMat(U); g.add(body);
+  const body = new THREE.Mesh(slimeGeo(lo), slimeMat(U)); body.castShadow = body.receiveShadow = !LOW && !lo; if (!LOW && !lo) body.customDepthMaterial = slimeDepthMat(U); g.add(body);
   const F = new THREE.Group(); F.matrixAutoUpdate = false; body.add(F);
   const ud = { body, U, F };
   slimeFeat(sp, F, ud);
@@ -4254,7 +4262,7 @@ function emoTex(k) {
 }
 function emote(s, k, dur = 1.7) {
   let e = s.emo;
-  if (!e) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: emoTex(k), transparent: true, depthWrite: false, fog: false })); sp.renderOrder = 3; if (s.cave) sp.layers.mask = 3; s.m.add(sp); e = s.emo = { sp, t: 0, dur: 0, k }; }
+  if (!e) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: emoTex(k), transparent: true, depthWrite: false, fog: false })); sp.renderOrder = 3; if (s.cave) sp.layers.mask = 3; else if (s.sky) sp.layers.mask = 17; s.m.add(sp); e = s.emo = { sp, t: 0, dur: 0, k }; }
   if (e.k !== k) { e.sp.material.map = emoTex(k); e.k = k; }
   e.t = 0; e.dur = dur; e.sp.visible = true;
 }
@@ -4336,7 +4344,7 @@ function spawnSlime(zid, home) {
   m.scale.setScalar(sl.sc); m.userData.body.userData.sl = sl; W.scene.add(m); W.slimes.push(sl); return sl;
 }
 function spawnZone(zid) { if (W.spawned.has(zid)) return; W.spawned.add(zid); const n = LOW ? 18 : 28; for (let i = 0; i < n; i++) spawnSlime(zid); }
-function spawnAllSlimes() { S.zones.forEach(spawnZone); spawnStarter(); caveSpawnSlimes(); }
+function spawnAllSlimes() { S.zones.forEach(spawnZone); spawnStarter(); caveSpawnSlimes(); isleSpawnSlimes(); } // 空島種（sky-slimes.js，冪等）
 const STARTER = [0, 10.4];
 function spawnStarter() {
   if (W.starter && W.slimes.includes(W.starter)) return;
@@ -4356,6 +4364,7 @@ function slimeGround(x, z, zid) {
   return domBiome(x, z) === zid;
 }
 function moveSlime(s, dx, dz) {
+  if (s.sky) return isleSlimeMove(s, dx, dz); // 空島種只在島上走
   if (s.cave) return caveSlimeMove(s, dx, dz); // 洞穴史萊姆只在洞裡走
   const nx = s.x + dx, nz = s.z + dz, nh = H(nx, nz);
   if (nh > -.1 && Math.abs(nh - H(s.x, s.z)) < .5 && Math.hypot(nx, nz) > WS_R + 1 && (s.tut || s.giant || slimeGround(nx, nz, s.zid) || !slimeGround(s.x, s.z, s.zid)) && !slimeCab(nx, nz, .5 * s.sc)) { s.x = nx; s.z = nz; return true; }
@@ -4370,7 +4379,7 @@ function slimeStep(dt, t) {
   W.slimes.forEach(s => {
     if (!s.mirror) { s.cool = Math.max(0, s.cool - dt); if (s.hits > 0 && (s.since = (s.since || 0) + dt) > 10) { s.hits = 0; s.perf = 0; } }
     s.sq = Math.max(0, s.sq - dt * 3); s.happy = Math.max(0, s.happy - dt);
-    const dx = s.x - P.x, dz = s.z - P.z, dist = Math.hypot(dx, dz); s.m.visible = dist < 62 && !(s.sp.night && DN.night < .5) && (!s.cave || CV.c === s.cave);
+    const dx = s.x - P.x, dz = s.z - P.z, dist = Math.hypot(dx, dz); s.m.visible = dist < 62 && !(s.sp.night && DN.night < .5) && (!s.cave || CV.c === s.cave) && (s.sky ? isleSlimeVis(s, dist) : !ISLE.on); // 空島模式不畫地面的、地面模式不畫空島的（看不到的不跑 AI）
     if (!s.m.visible) { s.noticed = false; s.flee = 0; return; }
     if (s.cave) caveSlimeStep(s, dt, dist); // 被視線正對著會慢慢縮起來（第 4 堂 6.2）
     const cool = s.cool > 0, ud = s.m.userData, U = s.U;
@@ -4382,7 +4391,8 @@ function slimeStep(dt, t) {
       if (s.pers === 'shy' && !sneak) emote(s, 'sweat'); else if (s.pers === 'curious') emote(s, 'q', 1.3); else if (Math.random() < .45) emote(s, 'bang', 1.1);
       if (dist < 10) sfx.notice(1 - dist / 10);
     } else if (s.noticed && dist > nR + 5) s.noticed = false;
-    if (!s.mirror) {
+    if (s.sky) { const r = isleSlimeSteer(s, dt, dist, cool); if (r) { wx = r[0]; wz = r[1]; spd = r[2]; } } // 空島種的 AI（sky-slimes.js）
+    else if (!s.mirror) {
       s.turn -= dt; s.flee = Math.max(0, s.flee - dt);
       if (s.tut || s.giant) { s.wSpd = 0; s.flee = 0; if (!cool && (s.noticed || dist < 7) && !s.air && !s.crouch && s.rest <= 0 && Math.random() < dt * .3) s.hopInPlace = true; }
       else if (cool) { s.wSpd = 0; }
@@ -4441,8 +4451,8 @@ function slimeStep(dt, t) {
     // ---- 表情 ----
     s.sur = Math.max(0, s.sur - dt * 2); s.hap = Math.max(0, s.hap - dt); s.slp += ((cool ? 1 : 0) - s.slp) * Math.min(1, dt * 3);
     s.blink -= dt; const bl = s.blink < .13 ? 1 - Math.abs(s.blink - .065) / .065 : 0; if (s.blink < 0) s.blink = Math.random() < .2 ? .2 : rnd(1.8, 5);
-    if (!s.cave && !s.mirror) { const b = slimeCab(s.x, s.z, .5 * s.sc); if (b) { s.x = b[0]; s.z = b[1]; } } // 車開過來、停到牠身上：推到車身外（跳躍中撞到車由 moveSlime 擋）
-    const c = Math.cos(s.yaw), sn = Math.sin(s.yaw), gy = s.cave ? caveSlimeY(s) : G(s.x, s.z), by = s.air / s.sc - .03;
+    if (!s.cave && !s.sky && !s.mirror) { const b = slimeCab(s.x, s.z, .5 * s.sc); if (b) { s.x = b[0]; s.z = b[1]; } } // 車開過來、停到牠身上：推到車身外（跳躍中撞到車由 moveSlime 擋）
+    const c = Math.cos(s.yaw), sn = Math.sin(s.yaw), gy = s.cave ? caveSlimeY(s) : s.sky ? isleSlimeY(s) : G(s.x, s.z), by = s.air / s.sc - .03;
     const vx = cam.x - s.x, vz = cam.z - s.z, vl = Math.hypot(vx, vz) || 1, lxL = c * vx - sn * vz;
     s.lookT -= dt;
     if ((s.noticed || dist < 6) && !cool) { s.lkx = clamp(lxL / vl * 1.6, -1, 1); s.lky = clamp((cam.y - gy - (.65 + by) * s.sc) / vl * 1.2, -1, 1); }
@@ -4486,6 +4496,7 @@ function slimeReact(sl, local, kind, f = 1) { // f：這一下的力道（applyH
   else if (!(sl.air > 0)) { sl.vy = 2; sl.air = .001; if (!sl.mirror) { sl.hvx = dx / d * 1.4; sl.hvz = dz / d * 1.4; } }
 }
 function hitSlime(sl, pt) {
+  if (sl.sky && isleHit(sl, pt)) return; // 空島種的捏法（雲朵太快會散、風鈴要照音高順序…，sky-slimes.js）
   const now = performance.now() / 1000, gap = now - (sl.lastHit || 0); sl.lastHit = now;
   sl.perf = sl.hits > 0 && sl.cool <= 0 && gap > .24 && gap < .46 ? (sl.perf || 0) + 1 : 0;
   const local = pt ? sl.m.userData.body.worldToLocal(pt.clone()) : null;
@@ -4588,6 +4599,7 @@ function bindInput() {
       return;
     }
     if (TK.cards && (k === 'Digit1' || k === 'Digit2')) { if (!e.repeat) tkPick(+k[5] - 1); return; } // 回話卡舉著時 1、2 是選卡，不切快捷列
+    if (isleKey(k, e)) return; // 第 5 堂空島：R＝拿出／收起弓（sky-bow.js）
     KEYS.add(k); if (k === 'Space') { e.preventDefault(); if (!e.repeat) jump(); }
     if ((k === 'KeyE' || k === 'KeyF') && !e.repeat) { act(true); IN.holdE = true; IN.holdT = .55; } // act(true)：拿著捏捏、沒對準東西＝按住在手上捏（knStart）
     if (k === 'KeyQ' && !e.repeat && WARE.h && WARE.h.ph === 'read') wareBack(); // Q：把手上的商品放回去
@@ -4617,7 +4629,7 @@ function bindInput() {
     if (GUI.kind || TITLE.on) return;
     if (e.pointerType === 'touch') return;
     if (e.pointerType === 'mouse') {
-      if (locked()) { if (e.button === 0 || e.button === 2) { act(e.button === 0); IN.hold = true; IN.holdT = .55; IN.hT = performance.now(); } return; } // 右鍵只當互動鍵、不會在手上捏；IN.hT：搭車時判斷「上車之後才按下、按住 0.25 秒」＝開快一點
+      if (locked()) { if (isleDown(e.button, e)) return; if (e.button === 0 || e.button === 2) { act(e.button === 0); IN.hold = true; IN.holdT = .55; IN.hT = performance.now(); } return; } // 右鍵只當互動鍵、不會在手上捏；IN.hT：搭車時判斷「上車之後才按下、按住 0.25 秒」＝開快一點
       IN.drag = { x: e.clientX, y: e.clientY, moved: 0, id: e.pointerId }; lockMouse(); return;
     }
     // 觸控：左下半部為搖桿，其他區域拖曳轉視角、輕點互動
@@ -4633,6 +4645,7 @@ function bindInput() {
     if (IN.drag && e.pointerId === IN.drag.id && !locked()) { const s = SENS[S.sens] * 1.6, dx = e.movementX || 0, dy = e.movementY || 0; IN.drag.moved += Math.abs(dx) + Math.abs(dy); P.yaw -= dx * s; P.pitch = clamp(P.pitch - dy * s, -1.5, 1.5); }
   });
   const up = e => {
+    isleUp(e); // 空島：放開滑鼠＝放箭
     if (e.pointerType === 'mouse') IN.hold = false;
     if (e.pointerType === 'touch') return;
     if (IN.joy && e.pointerId === IN.joy.id) { IN.joy = null; IN.jx = IN.jy = 0; $('#joyKnob').style.transform = ''; $('#joyBase').classList.remove('on'); $('#joyBase').style.left = $('#joyBase').style.top = ''; }
@@ -4640,9 +4653,9 @@ function bindInput() {
     if (IN.drag && e.pointerId === IN.drag.id) { const d = IN.drag; IN.drag = null; if (d.moved < 6 && !locked() && !GUI.kind) actAt(d.x, d.y); }
   };
   addEventListener('pointerup', up); addEventListener('pointercancel', up);
-  $('#btnJump').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); jump(); IN.jumpHold = true; });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => $('#btnJump').addEventListener(ev, () => { IN.jumpHold = false; })); // 按住＝在空中打開雲朵傘（sky.js）
-  $('#btnAct').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); try { audio(); } catch (_) { } act(true); IN.hold = true; IN.holdT = .55; }); // 長按手掌鍵＝在手上捏（按不到 0.18 秒放開不算）
+  $('#btnJump').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); IN.jumpHold = true; jump(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => $('#btnJump').addEventListener(ev, () => { IN.jumpHold = false; })); // 第 5 堂空島：手機按住跳躍鍵＝撐傘
+  $('#btnAct').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); try { audio(); } catch (_) { } if (isleBtnAct(e)) return; act(true); IN.hold = true; IN.holdT = .55; }); // 長按手掌鍵＝在手上捏（按不到 0.18 秒放開不算）
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => $('#btnAct').addEventListener(ev, () => { IN.hold = false; }));
   $('#btnRun').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); IN.run = !IN.run; if (IN.run) { IN.sneak = false; $('#btnSneak').classList.remove('on'); } $('#btnRun').classList.toggle('on', IN.run); });
   $('#btnSneak').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); IN.sneak = !IN.sneak; if (IN.sneak) { IN.run = false; $('#btnRun').classList.remove('on'); } $('#btnSneak').classList.toggle('on', IN.sneak); });
@@ -4742,52 +4755,51 @@ function bumpTree(c) {
   if (S.sound) { const ac = audio(); noise(ac, ac.currentTime, .35, 2600, .6, .05, 'bandpass'); noise(ac, ac.currentTime + .08, .25, 1800, .6, .035, 'bandpass'); }
 }
 function tryMove(dx, dz) {
-  { const cm = caveMove(dx, dz); if (cm !== undefined) return cm; }
-  { const sm = skyMove(dx, dz); if (sm !== undefined) return sm; } // 在空中（空島、雲橋、滑翔、上升氣流）：底下地面的坡度與樹不擋（sky.js） // 在山洞裡（或剛走進洞口）：地面與牆壁用山洞的曲線算
-  let nx = P.x + dx, nz = P.z + dz; const h0 = G(P.x, P.z, P.y), ov0 = WALK_OV, h1 = G(nx, nz, P.y), s1 = WALK_ON, d = Math.hypot(dx, dz) || 1e-6; // 帶腳的高度：橋面上的坡度用橋面算，橋底下用地形算
+  { const cm = caveMove(dx, dz); if (cm !== undefined) return cm; } // 在山洞裡（或剛走進洞口）：地面與牆壁用山洞的曲線算
+  let nx = P.x + dx, nz = P.z + dz; const hi = ISLE.high, h0 = G(P.x, P.z, P.y), ov0 = WALK_OV, h1 = G(nx, nz, P.y), s1 = WALK_ON, d = Math.hypot(dx, dz) || 1e-6; // 帶腳的高度：橋面上的坡度用橋面算，橋底下用地形算
   // 前面的表面跨不上去、又會插進身體（溪中間的踏腳石、低矮的橋身、拱腳）：像撞到石頭一樣停住。比的是「插多深」而不是「有沒有插到」：
   // 已經卡在裡面的人（傳送、舊存檔）往外走會越來越淺、走得出來；原本只要這一點擋到就放行，在拱底下跳起來擋到一下，落地後就一路穿過橋身
   if (h1 < -2.2 || WALK_OV > ov0 + 1e-4) return false;
   // 表面上的陡坡（冰拱圓圓的側面）：每一小步都低於 STEP_UP、跨得上去，一步一步就爬上去了（下面 0.7 公尺外的坡度檢查看不到跨不上去的表面）。
   // 累積「比坡度上限 1.1 多爬的高度」，超過一個台階就停住：台階一次 0.45 照樣跨得上去，走平路慢慢消掉；只看踩在表面上（或正要踩上去）的時候，地形照舊
   const cl = P.ground && (s1 || P.surf) ? Math.max(0, P.climb + h1 - h0 - 1.1 * d) : 0; if (cl > STEP_UP) return false;
-  const ux = dx / d, uz = dz / d, ha = G(P.x + ux * .7, P.z + uz * .7, P.y);
-  if ((ha - h0) / .7 > 1.1) { const rr = Math.max(Math.abs(nx), Math.abs(nz)) / K; if (!inCity(nx) && rr > 44 && rr < 60) barrierMsg('山脊太陡了，爬不上去。沿著小徑走到山洞口（路標會告訴你還有多遠）。'); return false; }
-  if (!inCity(nx) && !regionOK(nx, nz) && regionOK(P.x, P.z)) { if ((ha - h0) / .7 < .8) barrierMsg(barrierWhy(nx, nz)); return false; }
-  if (coldBlocked(nx, nz) && !coldBlocked(P.x, P.z)) { const nw = performance.now(); if (!W.coldT || nw - W.coldT > 4000) { W.coldT = nw; toast('刺骨的寒氣擋住了去路……沒有保暖衣無法進入雪原。' + (armsOpen() ? '到大城市的武器店買一件吧。' : '升到 Lv ' + ARMS_LV + ' 後，大城市會開設武器店。')); } return false; }
+  const ux = dx / d, uz = dz / d, ha = G(P.x + ux * .7, P.z + uz * .7, P.y), hb = ISLE.on && !P.ground ? Math.max(h0, P.y - STEP_UP) : h0; // 空島：從空中滑向島邊時坡度用腳的高度比（h0 是 120 m 下面的地形）
+  if ((ha - hb) / .7 > 1.1) { const rr = Math.max(Math.abs(nx), Math.abs(nz)) / K; if (!inCity(nx) && rr > 44 && rr < 60) barrierMsg('山脊太陡了，爬不上去。沿著小徑走到山洞口（路標會告訴你還有多遠）。'); return false; }
+  if (!hi && !inCity(nx) && !regionOK(nx, nz) && regionOK(P.x, P.z)) { if ((ha - h0) / .7 < .8) barrierMsg(barrierWhy(nx, nz)); return false; }
+  if (!hi && coldBlocked(nx, nz) && !coldBlocked(P.x, P.z)) { const nw = performance.now(); if (!W.coldT || nw - W.coldT > 4000) { W.coldT = nw; toast('刺骨的寒氣擋住了去路……沒有保暖衣無法進入雪原。' + (armsOpen() ? '到大城市的武器店買一件吧。' : '升到 Lv ' + ARMS_LV + ' 後，大城市會開設武器店。')); } return false; }
   for (const c of colsNear(nx, nz)) {
-    if (c.yr && (P.y < c.yr[0] || P.y > c.yr[1])) continue; // 只擋某個高度的碰撞（橋上的欄杆、橋底下的橋墩）
+    if (c.yr ? (P.y < c.yr[0] || P.y > c.yr[1]) : hi) continue; // 沒有 yr＝無限高的樹、路燈、小屋：在高空（空島）跳過 // 只擋某個高度的碰撞（橋上的欄杆、橋底下的橋墩）
     if (c.box) { const [x0, z0, x1, z1] = c.box, cx = clamp(nx, x0, x1), cz = clamp(nz, z0, z1), ddx = nx - cx, ddz = nz - cz, l = Math.hypot(ddx, ddz); if (l < P.r) { if (c.gate && GATES[c.gate]) barrierMsg({ coast: '東方', volcano: '北方' }[c.gate] + '能量門還封著：解開「' + GATES[c.gate].title + '」才能通過。'); if (c.msg) barrierMsg(c.msg); if (l < 1e-4) return false; nx = cx + ddx / l * P.r; nz = cz + ddz / l * P.r; } }
     else { const ddx = nx - c.x, ddz = nz - c.z, l = Math.hypot(ddx, ddz), R = c.r + P.r; if (l < R) { if (c.tree) bumpTree(c); if (l < 1e-4) return false; nx = c.x + ddx / l * R; nz = c.z + ddz / l * R; } }
   }
   if (inCity(nx) && W.npcs) for (const n of W.npcs) { const ox = CITY.x + n.x, oz = CITY.z + n.z, ddx = nx - ox, ddz = nz - oz, l = Math.hypot(ddx, ddz), RR = .34 * (n.d.kid || 1) + P.r; if (l < RR) { if (l < 1e-4) return false; nx = ox + ddx / l * RR; nz = oz + ddz / l * RR; } }
-  { const b = cabBlock(nx, nz, P.r); nx = b[0]; nz = b[1]; } // 計程車會動，不在靜態的碰撞格子裡
+  if (!hi) { const b = cabBlock(nx, nz, P.r); nx = b[0]; nz = b[1]; } // 計程車會動，不在靜態的碰撞格子裡
   if (inCity(nx)) { const cx = nx - CITY.x, cz = nz - CITY.z; if (Math.abs(cx) > 70 || cz < -30 || cz > 44) { barrierMsg(cx < -70 && Math.abs(cz) < 14 ? '前面是回月光谷的隧道，用走的太遠了，搭計程車吧。' : '這個街區就到這裡了。想回月光谷，到醫院門口搭計程車。'); return false; } }
   else if (Math.max(Math.abs(nx), Math.abs(nz)) > 178 * K) return false;
   P.x = nx; P.z = nz; P.climb = cl; return true;
 }
 function playerStep(dt) {
+  const IM = isleMoveBegin(dt); // 第 5 堂空島：這一格的物理參數（重力倍率、終端速度、外力…）；不在空島回 null，照舊
   let f = 0, s = 0;
   if (!GUI.kind) {
     if (KEYS.has('KeyW') || KEYS.has('ArrowUp')) f += 1; if (KEYS.has('KeyS') || KEYS.has('ArrowDown')) f -= 1;
     if (KEYS.has('KeyD') || KEYS.has('ArrowRight')) s += 1; if (KEYS.has('KeyA') || KEYS.has('ArrowLeft')) s -= 1;
     if (IN.jx || IN.jy) { f = -IN.jy; s = IN.jx; }
-    if (KEYS.has('Space')) P.jb = Math.max(P.jb, .05);
+    if (KEYS.has('Space') && !(IM && IM.noHold)) P.jb = Math.max(P.jb, .05); // 空島：撐傘、在氣流裡按住空白鍵不連跳
   }
   const l = Math.hypot(f, s); if (l > 1) { f /= l; s /= l; }
   // 潛行（按住 C／觸控潛行鍵）：較慢、視角降低、腳步輕，怕生的史萊姆不容易察覺
   P.sneak = GUI.kind ? P.sneak : KEYS.has('KeyC') || IN.sneak; // 介面開著（playerStep 只剩重力）：維持打開那一刻的姿勢，鏡頭高度不跟著變
   const run = !P.sneak && (KEYS.has('ShiftLeft') || KEYS.has('ShiftRight') || IN.run) && !!(f || s); P.running = run;
-  const spd = (P.sneak ? 2.2 : run ? 7.5 : 4.3) * (1 + .1 * S.up.boots) * (S.frozen ? .5 : 1) * caveSpeed(run) * skySpeed();
+  const spd = IM && IM.spd != null ? IM.spd : (P.sneak ? 2.2 : run ? 7.5 : 4.3) * (1 + .1 * S.up.boots) * (S.frozen ? .5 : 1) * caveSpeed(run) * (IM ? IM.spdK : 1);
   const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), wx = (-sy * f + cy * s) * spd, wz = (-cy * f - sy * s) * spd;
   // 加速度與摩擦：起步與停下都有一點慣性，空中轉向較弱
-  const acc = (P.ground ? ((f || s) ? 34 : 26 * caveSlip()) : 7) * dt; let ex = wx - P.vx, ez = wz - P.vz; const el = Math.hypot(ex, ez); if (el > acc && el > 1e-6) { ex *= acc / el; ez *= acc / el; }
-  P.vx += ex; P.vz += ez; if (Math.abs(P.vx) < 1e-3) P.vx = 0; if (Math.abs(P.vz) < 1e-3) P.vz = 0;
+  const acc = (P.ground ? ((f || s) ? 34 : 26 * caveSlip()) : (IM ? IM.airAcc : 7)) * dt; let ex = wx - P.vx, ez = wz - P.vz; const el = Math.hypot(ex, ez); if (el > acc && el > 1e-6) { ex *= acc / el; ez *= acc / el; }
+  P.vx += ex; P.vz += ez; if (IM && (IM.ax || IM.az)) { P.vx += IM.ax * dt; P.vz += IM.az * dt; } if (Math.abs(P.vx) < 1e-3) P.vx = 0; if (Math.abs(P.vz) < 1e-3) P.vz = 0;
   if (P.vx && !tryMove(P.vx * dt, 0)) P.vx = 0; if (P.vz && !tryMove(0, P.vz * dt)) P.vz = 0;
   P.jb = Math.max(0, P.jb - dt); P.coy = P.ground ? .12 : Math.max(0, P.coy - dt);
-  if (P.jb > 0 && P.coy > 0) { P.vy = P.sneak ? 5.6 : 7.2; P.ground = false; P.coy = 0; P.jb = 0; sfx.jump(); }
-  skyPhys(dt); // 上升氣流把人托高、雲朵傘慢慢飄、掉到雲海被雲接住（sky.js 設定 P.gm／P.vmin）
-  const vy0 = P.vy, y0 = P.y; P.vy -= 22 * dt * (P.gm == null ? 1 : P.gm); if (P.vy < P.vmin) P.vy = P.vmin; P.y += P.vy * dt;
+  if (P.jb > 0 && P.coy > 0 && !(IM && IM.noJump)) { P.vy = IM && IM.jv ? IM.jv : (P.sneak ? 5.6 : 7.2); P.ground = false; P.coy = 0; P.jb = 0; sfx.jump(); }
+  const vy0 = P.vy, y0 = P.y; P.vy -= 22 * (IM ? IM.gk : 1) * dt; if (IM) { P.vy += IM.ay * dt; P.vy = clamp(P.vy, IM.vmin, IM.vmax); } P.y += P.vy * dt; // 空島：重力倍率、氣流往上托、終端速度
   if (P.y > y0) { G(P.x, P.z, y0); if (P.y + WALK_HEAD > WALK_CEIL) { P.y = Math.max(y0, WALK_CEIL - WALK_HEAD); P.vy = Math.min(P.vy, 0); } } // 往上跳：頭頂到橋身的底面就停住（撞頭），不會跳進冰拱裡
   const g = G(P.x, P.z, Math.max(y0, P.y)); P.surf = WALK_ON; // 用這一格落下之前的腳：掉得快也不會一格穿過橋面
   if (P.y <= g) { if (!P.ground && vy0 < -3.5) { const k = clamp((-vy0 - 3.5) / 10, 0, 1); P.dipV -= 1.4 + k * 3.2; sfx.land(k, footAt()); } P.y = g; P.vy = 0; P.ground = true; }
@@ -4797,6 +4809,7 @@ function playerStep(dt) {
   P.eye += ((P.sneak ? 1.18 : 1.62) - P.eye) * Math.min(1, dt * 10);
   P.dipV += (-P.dip * 160 - P.dipV * 14) * dt; P.dip = clamp(P.dip + P.dipV * dt, -.35, .2);
   P.camY += (P.y - P.camY) * Math.min(1, dt * 18);
+  if (IM) isleMoveEnd(dt, vy0); // 空島：站在哪座島、最後站穩的位置
 }
 // 產線特寫鏡頭：放在天棚下方（原本在屋頂上方，畫面被屋頂整片擋住），
 // 並依畫面比例拉遠，讓整條產線出現在下方介面之上的區域；交給機器的那一輪不跟著每一台跳，停在看得到整條產線的位置
@@ -4868,7 +4881,7 @@ function cameraStep(dt) {
   cam.position.copy(target);
   cam.rotation.set(P.pitch, P.yaw, P.roll, 'YXZ');
   if (FZ.sh > 0 && !FZ.rm) { const a = FZ.sh; cam.position.x += Math.sin(W.t * 47) * .014 * a; cam.position.y += Math.cos(W.t * 53) * .014 * a; cam.rotation.z += Math.sin(W.t * 41) * .012 * a; } // 凍僵發抖（看完醫生在 1 秒多裡停下來；減少動態時不抖）
-  const fov = (W.fov0 || 72) + (P.running && hsp > 5 ? 7 + 2.5 * S.up.boots : 0) - (P.sneak ? 4 : 0) - (WARE.h && WARE.h.ph === 'read' && !RM() ? 3 : 0); if (Math.abs(cam.fov - fov) > .02) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 6); cam.updateProjectionMatrix(); }
+  const fov = (W.fov0 || 72) + (P.running && hsp > 5 ? 7 + 2.5 * S.up.boots : 0) - (P.sneak ? 4 : 0) - (WARE.h && WARE.h.ph === 'read' && !RM() ? 3 : 0) + (ISLE.fovAdd || 0); if (Math.abs(cam.fov - fov) > .02) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 6); cam.updateProjectionMatrix(); }
 }
 function resizeWorld() { if (!W.r) return; const w = innerWidth, h = innerHeight; W.r.setSize(w, h, false); W.cam.aspect = w / h; W.fov0 = w / h < 1 ? 80 : 72; W.cam.fov = W.fov0; W.cam.updateProjectionMatrix(); }
 
@@ -4877,7 +4890,7 @@ let TARGET = null;
 function pickAt(ndcX, ndcY) {
   RAY.setFromCamera(new THREE.Vector2(ndcX, ndcY), W.cam); RAY.far = 7.5;
   const objs = [];
-  W.slimes.forEach(s => { if (s.m.visible && Math.hypot(s.x - P.x, s.z - P.z) < 9) objs.push(s.m.userData.body); });
+  W.slimes.forEach(s => { if (s.m.visible && s.pick !== false && Math.hypot(s.x - P.x, s.z - P.z) < 9) objs.push(s.m.userData.body); });
   W.inter.forEach(it => { if (it.off) return; const p = it.wp || (it.wp = it.hit.getWorldPosition(new THREE.Vector3())); if (Math.hypot(p.x - P.x, p.z - P.z) < 14) objs.push(it.hit); }); // 互動物件都是固定的，位置算一次即可
   AV.forEach(a => { if (a.hb && a.g.visible && Math.hypot(a.x - P.x, a.z - P.z) < 8) objs.push(a.hb); }); // 正在搭車的朋友（頭像藏起來）不能送凝膠
   if (W.npcs && inCity()) W.npcs.forEach(n => { if (Math.hypot(CITY.x + n.x - P.x, CITY.z + n.z - P.z) < 8) objs.push(n.m.hb); });
@@ -4890,6 +4903,7 @@ function targetLabel(t) {
   const key = TOUCH ? '' : '<kbd>E</kbd>';
   if (t.type === 'slime') {
     const s = t.sl, sneakKey = TOUCH ? '潛行鍵' : '按住 C';
+    if (s.sky) { const l = isleLabel(s, key); if (l != null) return l; } // 空島種的提示字
     const st = s.cool > 0 ? ` · 休息中 ${Math.ceil(s.cool)} 秒` : s.flee > 0 ? ` · <span style="color:#7dd3fc">逃跑中！${sneakKey}潛行靠近</span>` : ` · 採集 ${s.hits}/3`;
     const tip = s.cool <= 0 && !s.flee && s.pers === 'shy' && !P.sneak ? ` · <span style="color:#7dd3fc">怕生</span>` : s.cool <= 0 && s.pers === 'curious' && s.noticed ? ' · <span style="color:#f9a8d4">好奇</span>' : '';
     const cav = s.cave && s.cool <= 0 ? (s.shrink > .5 ? ' · <span style="color:#c4b5fd">縮成一團了，轉開視線等牠放鬆</span>' : ' · <span style="color:#c4b5fd">怕被盯著看，從側面靠近</span>') : '';
@@ -4937,7 +4951,7 @@ function finishTutorial() {
   refreshBase(); if (gift) giftStart(); objSig = ''; if (W.starterLabel) { dropObj(W.starterLabel); W.starterLabel = null; } gainXP(5); save();
   if (GUI.kind === 'bench') { BN.gift = 1; sfx.paper('slide'); renderBench(); } else openPaper(PAPERS.gift, W.benchMat);
 }
-function act(kn) { if (RIDE.on || GUI.kind || !W.ready) return; if (TK.on && tkKey(TARGET)) return; if (kn && !TARGET && knStart()) return; if (TARGET && TARGET.type === 'slime') VM.sq = .2; else VM.swing = .35; doAct(TARGET); } // 對話中：E＝繼續（手不揮）；對著別的東西＝先收起再照常互動；搭車中點一下沒有作用（按住＝開快一點，rideStep 判斷）
+function act(kn) { if (RIDE.on || GUI.kind || !W.ready) return; kn = isleActKn(kn); if (TK.on && tkKey(TARGET)) return; if (kn && !TARGET && knStart()) return; if (TARGET && TARGET.type === 'slime') VM.sq = .2; else VM.swing = .35; doAct(TARGET); } // 對話中：E＝繼續（手不揮）；對著別的東西＝先收起再照常互動；搭車中點一下沒有作用（按住＝開快一點，rideStep 判斷）
 function actAt(x, y) { if (RIDE.on) return; const t = pickAt(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); if (TK.on && tkKey(t, true)) return; if (t && t.type === 'slime') VM.sq = .2; else VM.swing = .35; doAct(t, true); }
 // tap＝觸控點擊（只認點到的東西）
 function doAct(t, tap) {
@@ -4999,6 +5013,7 @@ function objective() {
   // 轉捩點的信（checkBranch）、夢想博物館開幕的氣球（dreamPump）：人在外面時，目標列與指引標記帶你回去看
   if (!inCity() && W.brLetter) return { t: '回工坊讀奶奶的信', d: '營收和粉絲都夠多了：工作電腦的桌上多了一封蓋藍色封蠟的信。', x: BASE.pc[0], z: BASE.pc[1], c: '#93c5fd', n: '工作電腦', here: '對準工作電腦' + (TOUCH ? '點擊' : '按 E') + '，先拿起桌上的信。' };
   if (!inCity() && DREAM.wait && W.musLabel) { const mp = W.musLabel.getWorldPosition(hv1); return { t: '回展示場看看', d: '展示場的招牌換成「夢想捏捏博物館」了，回去看看。', x: mp.x, z: mp.z, c: '#fbbf24', n: '夢想捏捏博物館', quiet: 1, here: '抬頭看看招牌。' }; }
+  { const so = isleObjective(true); if (so) return so; } // 第 5 堂空島：人在島上時的目標（sky-quest.js）
   const co = coatObjective(); if (co && ownAny()) return co;
   const gel = unlockedSpecies().some(s => (S.gel[s.id] || 0) >= 2);
   if (inCity()) {
@@ -5014,13 +5029,14 @@ function objective() {
   const k = nextQuest(), qt = questTarget();
   if (k) { const ob = { t: QUEST[k].title, d: questReady(k) ? (qt ? (qt.d || '') : QUEST[k].hint) : `先用${ZONES.find(z => z.id === QUEST[k].from).name}的史萊姆做出 ${QUEST[k].need} 個捏捏（${madeIn(QUEST[k].from)}/${QUEST[k].need}）。`, x: qt && qt.x, z: qt && qt.z, c: '#c4b5fd', n: qt && qt.n, here: qt && qt.h }; if (questReady(k)) ob.extra = questExtra(k); return ob; }
   if (!S.branch && hasPaper('branch') && branchReady()) return { t: '選一條事業', d: '到工作電腦的「事業」分頁，選開工廠、跟大公司合作或開小店（選了就不能改）。', x: BASE.pc[0], z: BASE.pc[1], c: '#93c5fd', n: '工作電腦', here: '對準工作電腦' + (TOUCH ? '點擊' : '按 E') + '，打開「事業」分頁。' };
+  { const so = isleObjective(false); if (so) return so; } // 空島主線的下一步
   return { t: '開設夢想捏捏博物館', d: '累積粉絲與營收，到工作電腦的圖鑑頁完成夢想。' };
 }
 let objSig = '';
 function renderObjective() {
   let o = objective(); let tx = o.x, tz = o.z;
-  if (o.track === 'slime') { let bd = 1e9; W.slimes.forEach(sl => { if (sl.cool > 0) return; const d = Math.hypot(sl.x - P.x, sl.z - P.z); if (d < bd) { bd = d; tx = sl.x; tz = sl.z; } }); }
-  else { const rt = caveRoute(tx, tz); if (rt) { o = Object.assign({}, o, { x: rt.x, z: rt.z, n: rt.n, d: o.d + `（先穿過${rt.cave.def.name}）`, here: `走進${rt.cave.def.name}，沿著地上的發光痕跡走到出口。` }); tx = rt.x; tz = rt.z; } }
+  if (o.track === 'slime') { let bd = 1e9; W.slimes.forEach(sl => { if (sl.cool > 0 || !!sl.sky !== ISLE.on) return; const d = Math.hypot(sl.x - P.x, sl.z - P.z); if (d < bd) { bd = d; tx = sl.x; tz = sl.z; } }); }
+  else { const ir = isleRoute(o, tx, tz); if (ir) { o = Object.assign({}, o, ir); tx = ir.x; tz = ir.z; } else { const rt = caveRoute(tx, tz); if (rt) { o = Object.assign({}, o, { x: rt.x, z: rt.z, n: rt.n, d: o.d + `（先穿過${rt.cave.def.name}）`, here: `走進${rt.cave.def.name}，沿著地上的發光痕跡走到出口。` }); tx = rt.x; tz = rt.z; } } }
   const key = o.t + '|' + (o.n || o.track || ''), same = tx != null && inCity(tx) === inCity(), dist = same ? Math.hypot(tx - P.x, tz - P.z) : 1e9;
   if (W.arrKey !== key) { W.arrKey = key; W.arr = false; }
   if (!W.arr && dist < 8) { W.arr = true; if (o.n && !o.quiet) sfx.tick(); } // 抵達只響一聲：面板自己會改成「下一步」，不另外跳字（走進店頭連聲音都不用，店員的招呼就是回饋）
@@ -5060,11 +5076,12 @@ function waypointStep() {
   let el = $('#wp');
   if (!el) { el = document.createElement('div'); el.id = 'wp'; el.hidden = true; el.innerHTML = '<svg class="wpi" viewBox="0 0 24 24"><path d="M12 1l2.4 6.2L20.5 4l-2.6 6.3L23 12l-5.1 1.7 2.6 6.3-6.1-3.2L12 23l-2.4-6.2L3.5 20l2.6-6.3L1 12l5.1-1.7L3.5 4l6.1 3.2z"/></svg><b></b><i class="wpa"></i>'; $('#hud').appendChild(el); }
   const o = W.obj; let tx = null, tz = null;
-  if (o && o.track === 'slime') { let bd = 1e9; W.slimes.forEach(s => { if (s.cool > 0) return; const d = Math.hypot(s.x - P.x, s.z - P.z); if (d < bd) { bd = d; tx = s.x; tz = s.z; } }); }
+  let ty = o && o.track !== 'slime' && o.y != null ? o.y : null; // 第 5 堂空島：目標在島上時給高度（星標不畫到地面去）
+  if (o && o.track === 'slime') { let bd = 1e9; W.slimes.forEach(s => { if (s.cool > 0 || !!s.sky !== ISLE.on) return; const d = Math.hypot(s.x - P.x, s.z - P.z); if (d < bd) { bd = d; tx = s.x; tz = s.z; ty = s.sky ? s.m.position.y : null; } }); }
   else if (o && o.x != null) { tx = o.x; tz = o.z; }
   if (tx == null || GUI.kind || TITLE.on || CV.c || inCity(tx) !== inCity()) { el.hidden = true; return; }
   const dist = Math.hypot(tx - P.x, tz - P.z); if (dist < WP_HIDE) { el.hidden = true; return; }
-  WPV.set(tx, G(tx, tz) + 1.8, tz).project(W.cam);
+  WPV.set(tx, ty != null ? ty + 1.8 : G(tx, tz) + 1.8, tz).project(W.cam);
   const vw = innerWidth, vh = innerHeight, behind = WPV.z > 1; let sx = (WPV.x * .5 + .5) * vw, sy = (-WPV.y * .5 + .5) * vh;
   if (behind) { sx = vw - sx; sy = vh - sy; }
   const mx = 56, mt = 90, mb = 130, off = behind || sx < mx || sx > vw - mx || sy < mt || sy > vh - mb;
@@ -5355,7 +5372,7 @@ const PAPERS = {
   hole: { v: 'note', name: '樹洞裡的紙條', b: ['池塘的小青蛙最愛學人跳，跳給牠看看吧。'], sig: '——奶奶', onFile: () => foundEgg('forest_note') },
   bottle: { v: 'note', roll: 1, name: '瓶中信', b: ['撿到這封信的人：', '月光谷的史萊姆捏起來，是全世界最療癒的聲音。'], sig: '——一個路過的水手', onFile: () => foundEgg('coast_bottle') },
   moon: MOON_PAGE, // 第二幕「月光回來」：巨樹開花那一夜記在手帳的一頁（文案在 story.js）
-  arms: { v: 'flyer', name: '武器店的傳單', head: '武器店　新開幕！', get b() { return [`保暖衣 ${fmt(OWN.coat.cost)}｜穿上才進得了雪原`, `長劍 ${fmt(OWN.sword.cost)}｜收藏用`]; }, sig: '大城市・路北側最右邊　搭計程車就到' },
+  arms: { v: 'flyer', name: '武器店的傳單', head: '武器店　新開幕！', get b() { return [`保暖衣 ${fmt(OWN.coat.cost)}｜穿上才進得了雪原`, `長劍 ${fmt(OWN.sword.cost)}｜收藏用`, ...Object.values(ISLE_OWN).map(o => o.flyer ? o.flyer() : '').filter(Boolean)]; }, sig: '大城市・路北側最右邊　搭計程車就到' },
   // 奶奶的筆記（6.1）：從奶奶的筆記本撕下來的 8 頁撇步，散在工坊、四區與山洞（gnBuild），取代以前一次性的教學 toast（完美節奏、直播、切片變速、潛行）。
   // gn＝筆記本的一頁（左邊一排裝訂孔、粉紅紙膠帶）、pg＝頁碼、dd＝左下角的小塗鴉（Paper.tsx 的 Doodle）；egg 由 GN_EGG 補上（讀到時蓋小秘密的章）
   gn1: { v: 'note', gn: 1, pg: 1, dd: 'slice', name: '奶奶的筆記：切片機的脾氣', b: ['切片機用久了，輸送帶會忽快忽慢，', '那是它認得你了。', '看準了再下刀，別跟著它急。'], sig: '——奶奶' },
@@ -5388,6 +5405,7 @@ const ZSK = {
     w: [['M12 84V42H38V84Z', '#fde68a', .55], ['M44 84V24H70V84Z', '#fcd34d', .38], ['M76 84V48H104V84Z', '#fdba74', .45], ['M110 84V34H134V84Z', '#fde68a', .5], ['M0 86H160V100H0Z', '#d6d3d1', .45]],
     l: ['M0 86H160', 'M10 93h8M34 93h8M58 93h8M82 93h8M106 93h8M130 93h8', 'M12 86V42H38V86', 'M44 86V24H70V86M57 24V14', 'M76 86V48H104V86M76 66h28', 'M110 86V34H134V86', 'M17 48h5v5h-5zM28 48h5v5h-5zM17 60h5v5h-5zM28 60h5v5h-5z', 'M49 30h5v5h-5zM60 30h5v5h-5zM49 42h5v5h-5zM60 42h5v5h-5zM49 54h5v5h-5zM60 54h5v5h-5z', 'M115 40h5v5h-5zM125 40h5v5h-5zM115 52h5v5h-5zM125 52h5v5h-5z', 'M86 86V74h8v12M80 54h20v8H80z', 'M146 86V58q0-5-5-5h-3'] },
 };
+if (ISLE_ZSK) ZSK.sky = ISLE_ZSK; // 第 5 堂空島的地名字卡（sky-quest.js 設；要在下一行產生速寫的紙之前）
 Object.keys(ZSK).forEach(z => { PAPERS['sk_' + z] = { v: 'sketch', zone: z, name: ZSK[z].name + '的速寫', head: ZSK[z].name, b: [ZSK[z].sub[0]] }; }); // 手帳的速寫：第一次到一區時跟著地名字卡收進來（zcShow）
 /* 5.3 彈窗降級：原本跳在畫面中央的三段字，改成拿在手上讀的紙（讀完一樣收進手帳、剪貼區可以重讀）。
    branch＝轉捩點：躺在工作電腦桌上的信（placeBranchLetter）；dream＝夢想博物館開幕：氣球飛起來之後被風吹到手上的信（finish）；
@@ -5398,6 +5416,7 @@ Object.assign(PAPERS, {
   dream: { v: 'letter', name: '奶奶的信・博物館開幕', head: '親愛的孩子：', get b() { return [DREAM_TXT[S.branch] || DREAM_TXT.shop, '你已經是真正的捏捏大師了，奶奶以你為榮。', '博物館的門會一直開著，想捏就回來吧。']; }, sig: '——奶奶', onFile: () => { S.dreamSeen = 1; } }, // dreamSeen：開幕看過了（手帳最多 40 張，舊的會被擠掉，不能只看 hasPaper）
 });
 if (typeof CAVE_MURAL !== 'undefined') Object.entries(CAVE_MURAL).forEach(([k, m]) => { PAPERS['mural_' + k] = { v: 'note', name: m.t, b: [m.t + '：', m.txt], sig: '——線索：' + m.next.replace(/（[^）]*）/g, '') }; });
+Object.assign(PAPERS, ISLE_PAPERS); // 第 5 堂空島的紙（文案在各 sky-*.js；前例 moon: MOON_PAGE）
 Object.keys(PAPERS).forEach(k => { PAPERS[k].id = k; if (GN_EGG[k]) PAPERS[k].egg = GN_EGG[k]; });
 const rcptSpec = d => ({ id: 'live', v: 'receipt', name: '直播收據', d: Object.assign({}, d), roll: 1 }); // 收據：每場一張（d＝那一場的數字）
 const paperSpec = r => (r && (r.id === 'live' ? rcptSpec(r.d || {}) : PAPERS[r.id])) || null;
@@ -5405,7 +5424,7 @@ const hasPaper = id => S.papers.some(p => p.id === id);
 const mechOf = s => !s ? 'flip' : s.v === 'letter' ? 'fold3' : s.v === 'receipt' || s.roll ? 'roll' : 'flip'; // 3D 的機構：三折信、翻面的卡、從下緣捲開
 const paperLines = s => !s ? 0 : s.v === 'receipt' ? 7 : s.v === 'scrap' ? 4 : (s.b || []).length + (s.head ? 1 : 0) + (s.sig ? 1 : 0);
 // 手不空就排隊：介面開著或還在收起、道具還在放下、鏡頭還沒回到眼睛、開場、主選單、彈窗、產線小遊戲、站在舞台上直播、聊天、對話、拿著商品、搭車
-const paperBusy = () => !W.ready || !P || TITLE.on || INTRO.on || RIDE.on || !!GUI.kind || !$('#gui').hidden || !!GX.mode || W.camAway || mOpen || M.active || (L.on && L.auto) || CHAT.open || TK.on || !!WARE.h;
+const paperBusy = () => !W.ready || !P || TITLE.on || INTRO.on || RIDE.on || !!GUI.kind || !$('#gui').hidden || !!GX.mode || W.camAway || mOpen || M.active || (L.on && L.auto) || CHAT.open || TK.on || !!WARE.h || isleBusy(); // 空島：戰鬥中、演出中不能拿手帳出來
 // from：世界裡的那張紙（Object3D，userData.pw＝寬度、flat＝平躺、paper＝拿起時藏起來、drop＝收起後移除、at＝紙的中心（物件座標）、lift()／gone()＝拿起來那一刻／收進手帳時自己處理，例如只藏紙、留下台子與壓紙的石頭）；null＝從口袋拿出來。
 // o.soft＝等玩家停下腳步 0.4 秒才拿；o.file＝一直在走滿幾秒就直接收進手帳（收據）
 function openPaper(spec, from, o = {}) {
@@ -5491,7 +5510,7 @@ function paperFile(s, quiet) {
   if (!s) return; const isNew = s.id === 'live' || !hasPaper(s.id);
   if (isNew) {
     const r = { id: s.id, t: Date.now() }; if (s.id === 'live') r.d = Object.assign({}, s.d); S.papers.push(r);
-    const lv = S.papers.filter(p => p.id === 'live'); if (lv.length > 6) S.papers.splice(S.papers.indexOf(lv[0]), 1); if (S.papers.length > 40) S.papers.splice(0, S.papers.length - 40);
+    const lv = S.papers.filter(p => p.id === 'live'); if (lv.length > 6) S.papers.splice(S.papers.indexOf(lv[0]), 1); if (S.papers.length > PAPER_MAX) S.papers.splice(0, S.papers.length - PAPER_MAX);
   }
   try { if (s.onFile) s.onFile(); } catch (e) { console.error(e); }
   if (quiet) { if (isNew) { const b = $('#topbtns [data-act="inv"]'); if (b) b.classList.add('new'); } } else toBag(isNew);
@@ -5571,7 +5590,7 @@ function zcShow(z) {
   let el = $('#zoneTitle'); if (!el) { el = document.createElement('div'); el.id = 'zoneTitle'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); ($('#hud') || document.body).appendChild(el); }
   el.innerHTML = `<span class="zc-sk">${skSvg(z)}</span><span class="zc-tx"><b>${k.name}</b><span>${zcSub(z)}</span></span>`;
   el.style.setProperty('--acc', k.acc); el.className = 'on' + (first && !rm ? ' draw' : ''); zcPlace(el); zcLog(el);
-  if (first) { S.papers.push({ id, t: Date.now() }); if (S.papers.length > 40) S.papers.splice(0, S.papers.length - 40); save(); ui('inv'); sfx.paper('slide'); } // 速寫現在就收進手帳（存好檔），飛進背包鈕只是動畫
+  if (first) { S.papers.push({ id, t: Date.now() }); if (S.papers.length > PAPER_MAX) S.papers.splice(0, S.papers.length - PAPER_MAX); save(); ui('inv'); sfx.paper('slide'); } // 速寫現在就收進手帳（存好檔），飛進背包鈕只是動畫
   Object.assign(ZC, { on: true, z, first, t: performance.now(), hold: first ? 2500 : 1000 });
   if (el.animate) ZC.a = el.animate(rm ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'translateY(22px) rotate(-4deg)' }, { opacity: 1, transform: 'translateY(0) rotate(-1.2deg)' }], { duration: rm ? 320 : first ? 460 : 260, easing: rm ? 'linear' : 'cubic-bezier(.2,.9,.3,1.15)', fill: 'both' });
 }
@@ -5864,6 +5883,7 @@ const QUIRK = {
   charc: { m: 1, tag: '一按就衝', acc: 1.6, w: 1.25, t: '炭火很輕，一按滾筒就衝出去，要輕輕點著按；還好它很吃糖，綠區寬一點。' },
   frostb: { m: 2, tag: '要很準', ts: .6, tw: .75, t: '霜鈴怕熱，溫度要抓得很準；還好它很有耐心，目標變得很慢。' },
   moonl: { m: 0, tag: '線看不清', peek: 1, tol: 1.2, t: '月光的身體半透明，切割線快碰到雷射才看得見，判定放寬一點。' },
+  ...ISLE_QUIRK, // 第 5 堂空島種的加工個性（sky-slimes.js）
 };
 const quirkAt = (sp, step) => { const q = QUIRK[sp]; return q && q.m === step ? q : {}; };
 // 熟練代工：同一種親手做出 MASTER_N 件 A 級以上（S.codex[id].a），產線就記得手法，之後可以「交給機器」：AUTO_T 秒做出固定 B 級（AUTO_CRISP）。想要 S／A 才自己玩小遊戲
@@ -6002,6 +6022,7 @@ function sliceFx(q) {
   if (q < 0) { sfx.squish(.35); fx3(wp.clone().setY(wp.y + 1.3), '空刀', '#94a3b8'); W.shake = .02; return; }
   M.stop = .07; W.shake = .04 + q * .05; if (navigator.vibrate) navigator.vibrate(q > .9 ? [12, 20, 12] : 10);
   sfx.crunch(.7 + q * .6, .45 + q * .55); if (q > .9) setTimeout(() => sfx.perfect(), 60);
+  isleSlice(sp, q); // 空島：風鈴的捏捏每一刀多一個音
   if (W.goo) W.goo.emit(wp, 5 + Math.round(q * 9), sp.color, { gy: W.lineG.position.y + .72, speed: 1.3, up: 2.6, size: .045 });
   if (W.goo && q > .9) W.goo.emit(wp, 5, '#ffffff', { gy: W.lineG.position.y + .72, speed: .8, up: 3.2, size: .03 });
   spawnSlice(q); slashFx(q);
@@ -6222,11 +6243,11 @@ function updateLiveHUD() {
   $('#stageInfo').innerHTML = p ? `上台：<b>${SP[p.sp].name}</b>　<span style="white-space:nowrap">酥脆 ${Math.round(effCrisp(p) * 100)}%${p.dur < 100 ? `（做好時 ${Math.round(p.crisp * 100)}%）` : ''}</span>　<span style="white-space:nowrap">耐久 ${Math.round(p.dur)}%</span><br>售價 <b>${fmt(priceOf(p, 'live'))}</b>（${priceWhy(p, 'live')}）` : '從下方選一個捏捏上台，按住它擠壓、滑動連續捏';
   $('#reqBox').innerHTML = L.req && L.on ? `<span class="reqb">觀眾指定：${L.req.text}　剩 ${Math.ceil(L.req.t)}s　（成交 ×1.8）</span>` : '';
 }
-function reqMatch(p) { return L.req && (L.req.kind === 'sp' ? p.sp === L.req.sp : L.req.kind === 'cut' ? p.cut === L.req.cut : effCrisp(p) >= .7); }
+function reqMatch(p) { return L.req && (L.req.kind === 'sp' ? p.sp === L.req.sp || !!(SP[p.sp] && SP[p.sp].wild) : L.req.kind === 'cut' ? p.cut === L.req.cut : effCrisp(p) >= .7); }
 function liveSale(p) {
   let price = priceOf(p, 'live'), bonus = 1;
   if (reqMatch(p)) { bonus = 1.8; L.req = null; S.fans += 3; chat('系統', '指定任務完成！限時銷售成交！', 'dm'); }
-  const gain = price * bonus; addMoney(gain); S.sales++; S.fans += 1 + L.hype / 30; gainXP(bonus > 1 ? 8 : 4); S.stock = S.stock.filter(q => q !== p); sfx.coin();
+  const gain = price * bonus; addMoney(gain); S.sales++; S.fans += (1 + L.hype / 30) * ((SP[p.sp] && SP[p.sp].fanK) || 1); gainXP(bonus > 1 ? 8 : 4); S.stock = S.stock.filter(q => q !== p); sfx.coin();
   if (L.ss) { L.ss.sales++; L.ss.income += gain; }
   if (tab === 'live') popAt($('#liveWrap'), innerWidth / 2, $('#liveWrap').getBoundingClientRect().top + 70, `成交！${fmt(gain)}`, '#34d399');
   chat(pick(NAMES), `買了${short(p.sp)}捏捏！${fmt(gain)}`, 'dm'); toast(`直播成交 +${fmt(gain)}`);
@@ -6333,7 +6354,7 @@ function shopPrice(c, p) { return fair(p, 'shop') * (1 + Math.min(S.regulars[c.n
 function branchTick(dt) {
   if (S.branch === 'factory' && S.workers > 0) {
     if (S.money > 0) S.money = Math.max(0, S.money - S.workers * .05 * dt); BT.fac += dt * S.workers / 12;
-    while (BT.fac >= 1) { BT.fac -= 1; if (stockFull()) break; const sp = Object.keys(S.gel).filter(k => S.gel[k] >= 2).sort((a, b) => S.gel[b] - S.gel[a])[0]; if (!sp) break; S.gel[sp] -= 2; S.stock.push(makeProduct(sp, clamp(0.55 + 0.05 * S.auto + rnd(-.05, .05), .2, 1))); }
+    while (BT.fac >= 1) { BT.fac -= 1; if (stockFull()) break; const sp = Object.keys(S.gel).filter(k => S.gel[k] >= 2 && !(SP[k] && SP[k].sky)).sort((a, b) => S.gel[b] - S.gel[a])[0]; if (!sp) break; S.gel[sp] -= 2; S.stock.push(makeProduct(sp, clamp(0.55 + 0.05 * S.auto + rnd(-.05, .05), .2, 1))); }
     FAC.working = !stockFull() && Object.values(S.gel).some(v => v >= 2);
   }
   // 小店、企業只在玩家人在工坊附近時「營業」：不在的時候不會來新的客人與訂單，等待中的期限也暫停（原本人在雪原也照樣倒數、扣好感與信譽，
@@ -6425,7 +6446,7 @@ const isAdmin = () => !!(window.SlimeCloud && SlimeCloud.user && SlimeCloud.user
 const ADM_TP = { sky: ['雲港（空島）', null, null], base: ['中央平地', 0, 16], coast: ['海岸', 100, 0], volcano: ['火山', 0, -96], snow: ['雪原', -100, 0], city: ['大城市', null, null] };
 function admTeleport(k) {
   const d = ADM_TP[k]; if (!d) return; let x, z;
-  if (k === 'sky') { const o = SK_DATA.ISLE.port; P.x = o.x; P.z = o.z + 3; P.y = G(P.x, P.z, 999); P.camY = P.y; P.vy = P.vx = P.vz = 0; W.camAway = false; if (!S.sky.arr) S.sky.arr = 1; save(); closeGui(); return toast('已傳送到雲港'); }
+  if (k === 'sky') { closeGui(); isleFlash('sky', 'tp', () => { const sf = isleSafe('P'); isleTpTo(sf.x, sf.z, sf.y); }); W.camAway = false; return toast('傳送到雲港'); } // 第 5 堂空島（sky.js）：用雲殼換場
   if (k === 'city') { x = CITY.x + 3; z = CITY.z + 9; }
   else if (k === 'base') { x = d[1]; z = d[2]; }
   else { const [bx, bz] = kk([d[1], d[2]]); x = bx; z = bz; for (let i = 0; i < 60; i++) { const tx = bx + rnd(-14, 14), tz = bz + rnd(-14, 14); if (slimeGround(tx, tz, k)) { x = tx; z = tz; break; } } }
@@ -6480,8 +6501,8 @@ document.addEventListener('click', e => {
     case 'pickCut': if (CUTS[k] && !M.active) { S.cut = k; renderMake(); save(); } break;
     case 'decoSel': D.id = +id; renderDecor(); break;
     case 'addDeco': { const p = decorSt.p; if (!p) return; if (p.deco.length >= 6) return toast('最多 6 個零件');
-      if (DECO[k] && DECO[k].pack === 'cave') { if (!(S.cave && S.cave.mossN > 0)) return toast('還沒有苔光：到山洞裡摘發光苔蘚（每個洞每天 3 次）'); S.cave.mossN--; } p.deco.push({ k, x: rnd(-.45, .45), z: rnd(-.45, .45), s: 1, r: 0 }); decorSt.sel = p.deco.length - 1; decorSt.rebuildDeco(); sfx.tick(); renderDecorTools(); save(); break; }
-    case 'delDeco': { const p = decorSt.p; if (p && decorSt.sel >= 0) { const gone = p.deco[decorSt.sel]; if (gone && DECO[gone.k] && DECO[gone.k].pack === 'cave' && S.cave) S.cave.mossN = (S.cave.mossN || 0) + 1; p.deco.splice(decorSt.sel, 1); decorSt.sel = -1; decorSt.rebuildDeco(); renderDecorTools(); save(); } break; }
+      if (DECO[k] && DECO[k].pack === 'cave') { if (!(S.cave && S.cave.mossN > 0)) return toast('還沒有苔光：到山洞裡摘發光苔蘚（每個洞每天 3 次）'); S.cave.mossN--; } else if (DECO[k] && DECO[k].isle && !isleDecoUse(k, -1)) return; p.deco.push({ k, x: rnd(-.45, .45), z: rnd(-.45, .45), s: 1, r: 0 }); decorSt.sel = p.deco.length - 1; decorSt.rebuildDeco(); sfx.tick(); renderDecorTools(); save(); break; }
+    case 'delDeco': { const p = decorSt.p; if (p && decorSt.sel >= 0) { const gone = p.deco[decorSt.sel]; if (gone && DECO[gone.k] && DECO[gone.k].pack === 'cave' && S.cave) S.cave.mossN = (S.cave.mossN || 0) + 1; if (gone && DECO[gone.k] && DECO[gone.k].isle) isleDecoUse(gone.k, 1); p.deco.splice(decorSt.sel, 1); decorSt.sel = -1; decorSt.rebuildDeco(); renderDecorTools(); save(); } break; }
     case 'photo': { if (!decorSt.ready) return; decorSt.selRing.visible = false; decorSt.v.render(); const a2 = document.createElement('a'); a2.download = 'squish-lab.png'; a2.href = decorSt.cv.toDataURL('image/png'); a2.click(); toast('已儲存圖片'); break; }
     case 'toggleLive': L.auto = false; toggleLive(); setTimeout(liveBroadcast, 50); break;
     case 'stageSel': L.stageId = +id; renderLive(); liveBroadcast(); break;
@@ -6524,6 +6545,8 @@ document.addEventListener('click', e => {
     case 'devZones': devUnlockZones(); break;
     case 'adm': admAct(k); break;
     case 'devMoon': moonDev(); break; // 遺跡的石柱：點亮下一根／演一次開花（story.js）
+    case 'devSky': isleDev(...String(k || '').split(':')); break; // 第 5 堂空島的開發者工具（傳送、跳步、時間、效能…）
+    case 'isle': isleCmd(k); break; // 空島介面的按鈕（React 的 data-act="isle"）
     case 'sound': S.sound = !S.sound; renderTop(); save(); if (TITLE.on) renderTitle(); break;
     case 'avatar': setAvatar(k); break;
     case 'pickSave': TITLE.pg = ''; switchSave(+k); break;
@@ -6531,7 +6554,7 @@ document.addEventListener('click', e => {
     case 'quality': if (['auto', 'high', 'low'].includes(k)) { S.quality = k; applyQuality(true); save(); ui('pause'); toast('畫質：' + { auto: '自動', high: '高', low: '低' }[k]); } break;
     case 'sens': S.sens = (S.sens + 1) % 3; renderTop(); save(); break;
     case 'help': nbPage('help'); break; // 操作說明＝筆記本第 1 頁的手繪鍵位圖（主選單：釘在選單欄上的那張紙）
-    case 'home': if (RIDE.on) break; if (inCity()) { closeGui(); const rm = RM(); setTimeout(() => rideStart('c2v', rm ? { seated: true } : { fly: true }), HC.fade + 30); } else homeGlide(); break; // 城市：從原地滑翔到招呼站那台車的右門外、坐進去走回程（減少動態：筆記本擋著時直接坐進去）；月光谷：滑翔回中央平地
+    case 'home': if (RIDE.on) break; if (ISLE.on || ISLE.air) { closeGui(); isleHome(); break; } if (inCity()) { closeGui(); const rm = RM(); setTimeout(() => rideStart('c2v', rm ? { seated: true } : { fly: true }), HC.fade + 30); } else homeGlide(); break; // 城市：從原地滑翔到招呼站那台車的右門外、坐進去走回程（減少動態：筆記本擋著時直接坐進去）；月光谷：滑翔回中央平地
     case 'paperFlip': if (GUI.kind === 'paper' && PAPER.cur && PAPER.cur.v === 'postcard') { PAPER.flip ^= 1; sfx.paper('flip'); ui('paper'); } break;
     case 'clipOpen': if (S.papers[+k]) { CLIP.i = +k; CLIP.flip = 0; sfx.paper('lift'); ui('inv'); } break;
     case 'clipClose': if (CLIP.i >= 0) sfx.paper('fold'); CLIP.i = -1; CLIP.flip = 0; ui('inv'); break; // 一定重繪：萬一畫面上還留著一張（CLIP 已歸零），點它也要能收掉
@@ -6843,7 +6866,7 @@ function netLeave(silent) {
     if (W.mirror) { W.slimes.forEach(dropSlime); W.slimes = []; W.mirror = false; W.spawned.clear(); CAVES.forEach(c => { c.slimes = 0; }); spawnAllSlimes(); }
     else if (wasHost) {
       // 房主收掉為其他玩家生成、自己還沒解鎖區域的史萊姆
-      W.slimes = W.slimes.filter(s => { if (s.cave || S.zones.includes(s.zid)) return true; dropSlime(s); return false; });
+      W.slimes = W.slimes.filter(s => { if (s.cave || s.sky || S.zones.includes(s.zid)) return true; dropSlime(s); return false; });
       [...W.spawned].forEach(z => { if (!S.zones.includes(z)) W.spawned.delete(z); });
     }
   }
@@ -6878,6 +6901,7 @@ function hostRecv(id, m) {
     if (sl && c && c.open && Math.hypot(sl.x - pl.x, sl.z - pl.z) < 14) { const r = slimeHitCore(sl, id); try { c.send(Object.assign({ t: 'hitr', id: sl.id }, r)); } catch (_) { } slimeReact(sl, null, r.res); }
     return;
   }
+  if ((m.t === 'isle' || m.t === 'isleH') && isleHost(id, m, pl, true)) return; // 第 5 堂空島：isleH 只給房主、遠端冒充房主的丟掉、限速
   const out = netClean(m); if (!out) return;
   out.from = id; out.name = remote ? pl.name : NET.name;
   bcast(out, id); if (remote) onNet(out);
@@ -6965,6 +6989,7 @@ function onNet(m) {
     case 'coopH': if (m.to === NET.me && M.coop && M.coop.id === m.from) M.hold = m.h; break;
     case 'coopV': if (m.to === NET.me && COOP.on && COOP.from === m.from) { COOP.v = m.v; COOP.last = Date.now(); const n = $('#coopN'); if (n) n.style.left = m.v * 100 + '%'; if (m.lo >= 0 && m.hi > m.lo) { const z = $('#coopZ'); if (z) { z.style.left = m.lo * 100 + '%'; z.style.width = (m.hi - m.lo) * 100 + '%'; } } } break;
     case 'like': if (m.to === NET.me) { S.fans += 2; sfx.pop(); toast(`${m.name} 參觀了你的展示場並按讚！粉絲 +2`); } break;
+    default: if (m.t === 'isle') isleNet(m); break; // 第 5 堂空島的訊息（sky.js 分派給各模組）
   }
 }
 /* 網路節拍：用計時器而非畫面更新，分頁切到背景時心跳也不會停 */
@@ -6980,7 +7005,7 @@ function netTick() {
     // 每位玩家只收到自己附近的史萊姆（原本整張地圖上百隻、每秒廣播 10 次）
     NET.conns.forEach((c, id) => {
       const pl = NET.players.get(id); if (!c.open || !pl || backlog(c)) return; const a = [];
-      for (const s of W.slimes) if (!s.tut && !s.cave && Math.abs(s.x - pl.x) < SL_RANGE && Math.abs(s.z - pl.z) < SL_RANGE) a.push([s.id, SPECIES.indexOf(s.sp), Math.round(s.x * 50) / 50, Math.round(s.z * 50) / 50, Math.round(s.cool * 10) / 10, s.hits, s.sq > .5 ? 1 : 0, Math.round(s.sc * 100), s.happy > 0 ? 1 : 0, s.giant ? 1 : 0]);
+      for (const s of W.slimes) if (!s.tut && !s.cave && !s.sky && Math.abs(s.x - pl.x) < SL_RANGE && Math.abs(s.z - pl.z) < SL_RANGE) a.push([s.id, SPECIES.indexOf(s.sp), Math.round(s.x * 50) / 50, Math.round(s.z * 50) / 50, Math.round(s.cool * 10) / 10, s.hits, s.sq > .5 ? 1 : 0, Math.round(s.sc * 100), s.happy > 0 ? 1 : 0, s.giant ? 1 : 0]);
       try { c.send({ t: 'sl', a }); } catch (_) { }
     });
   } else {
@@ -6997,7 +7022,7 @@ function dropSlime(s) {
 }
 function mirrorSlimes(a) {
   if (!W.ready) return;
-  if (!W.mirror) { W.slimes.forEach(s => { if (!s.cave) dropSlime(s); }); W.slimes = W.slimes.filter(s => s.cave); W.mirror = true; }
+  if (!W.mirror) { W.slimes.forEach(s => { if (!s.cave && !s.sky) dropSlime(s); }); W.slimes = W.slimes.filter(s => s.cave || s.sky); W.mirror = true; }
   const byId = new Map(W.slimes.map(s => [s.id, s])), now = performance.now();
   for (const e of a.slice(0, 600)) {
     if (!Array.isArray(e)) continue; const [id, si, x, z, cool, hits, sq, sc, happy, gi] = e;
@@ -7009,7 +7034,7 @@ function mirrorSlimes(a) {
     if (happy && !(s.happy > 0)) { s.happy = .6; s.hap = 1.4; slimeReact(s, null, 'harvest'); }
   }
   // 走出範圍的史萊姆先保留幾秒（來回走動不必一直重建），太久沒更新才釋放記憶體
-  W.slimes = W.slimes.filter(s => { if (s.cave || now - (s.seenT || 0) < 4000) return true; dropSlime(s); return false; });
+  W.slimes = W.slimes.filter(s => { if (s.cave || s.sky || now - (s.seenT || 0) < 4000) return true; dropSlime(s); return false; });
 }
 
 /* ---------- 其他玩家的角色 ---------- */
@@ -7099,6 +7124,7 @@ const OWN = {
   bow: { name: '雲杉獵弓', cost: 1000, shop: 'arms', desc: '輕巧的獵弓。拉得越滿，箭飛得越遠、越準。（R 拿出／收起，按住左鍵拉弓、放開放箭）' },
   umb: { name: '雲朵傘', cost: 600, shop: 'cloud', desc: '在空中按住跳躍打開，慢慢往下飄、可以控制方向。' },
 };
+for (const [k, o] of Object.entries(ISLE_OWN)) OWN[k] = { name: o.name, cost: o.cost, shop: o.shop, desc: o.desc }; // 第 5 堂空島的裝備（sky-move.js 的雲朵傘、sky-bow.js 的雲杉獵弓）
 const ARMS_LV = 6, armsOpen = () => xpLevel(S.xp) >= ARMS_LV; // 1 起算的 Lv 6＝300 經驗：和等級統一前（HUD 0 起算的 Lv 5）同一個門檻，舊存檔該開的店照樣開
 const SHOP_UPS = { mach: ['slicer', 'coater', 'dryer'], gear: ['gear'], mall: ['cap', 'shelf', 'boots', 'net', 'farm'], arms: [] };
 function ownAny() { return !!(S.own.slicer || S.own.coater || S.own.dryer); }
@@ -7112,13 +7138,15 @@ const SHOPS = {
   gear: { x: 18, w: 12, kp: 'guang', name: '器材行', col: '#221d3d', floor: '#241d3f', wall: '#2e1065', ctr: '#111018', top: '#1f1b2e', neon: '#f472b6', reg: '#6d28d9', big: ['own:live', 'own:decor', 'up:gear'], shelf: ['pack:metal', 'pack:glass', 'pack:neon', 'pack:prism'], desk: [] },
   arms: { x: 35, w: 11, kp: 'iron', name: '武器店', col: '#f2e3c6', floor: '#7a5a3a', wall: '#a8a29e', ctr: '#5b3a22', top: '#6b4529', reg: '#57534e', big: ['own:coat'], shelf: ['own:sword'], desk: [] },
 };
+for (const [k, o] of Object.entries(ISLE_OWN)) if (o.city && SHOPS[o.city]) SHOPS[o.city].big.push('own:' + k); // 空島：弓掛在武器店的大件位
 // 18 字以內的短說明（吊牌卡第二段）
 const WARE_DESC = { 'own:slicer': '產線第一台：看準時機下刀切片', 'own:coater': '裹上糖晶，酥脆度再往上', 'own:dryer': '烘乾定型，品質再升一級', 'own:decor': '擺上零件：每個讓售價多 7～10%', 'own:live': '環燈＋攝影機＋舞台，開直播', 'own:coat': '穿上就能進雪原（每次 10 分鐘）', 'own:sword': '保養良好的長劍，先收藏著',
   'up:slicer': '刀片組：切片判定更寬', 'up:coater': '新滾筒：綠色區間更寬', 'up:dryer': '溫控線圈：目標區間更寬', 'up:cap': '多一層倉儲架，庫存 +6', 'up:shelf': '網站貨架 +2 格', 'up:farm': '每 30 分鐘自動收凝膠', 'up:boots': '移動速度 +10%', 'up:net': '每次採集多 1 份凝膠', 'up:gear': '舞台燈：直播觀眾 +15%' };
+for (const [k, o] of Object.entries(ISLE_OWN)) if (o.tag) WARE_DESC['own:' + k] = o.tag; // 空島裝備的吊牌
 const packPct = k => { const v = Object.values(DECO).filter(d => d.pack === k).map(d => Math.round(d.v * 100)), a = Math.min(...v), b = Math.max(...v); return a === b ? `+${a}%` : `+${a}～${b}%`; }; // 零件包裡每個零件讓售價加幾成（吊牌卡、網購）
 const wareDesc = id => WARE_DESC[id] || (id.startsWith('pack:') ? Object.values(DECO).filter(d => d.pack === id.slice(5)).map(d => d.n).join('・') + '：售價 ' + packPct(id.slice(5)) : ''); // 例：「光球・扭結・水滴：售價 +8～9%」（18 字以內，吊牌卡在「：」換行）
 // 買到的東西怎麼帶走：機器、裝飾桌、直播設備綁氣球送回工坊（ship）；保暖衣、跑鞋、吸取器當場穿上（wear）；其他包好帶走（bag）
-const wareGo = (t, k) => t === 'own' && SHIP_KEYS.includes(k) ? 'ship' : (t === 'own' && k === 'coat') || (t === 'up' && (k === 'boots' || k === 'net')) ? 'wear' : 'bag';
+const wareGo = (t, k) => t === 'own' && ISLE_OWN[k] ? ISLE_OWN[k].go || 'bag' : t === 'own' && SHIP_KEYS.includes(k) ? 'ship' : (t === 'own' && k === 'coat') || (t === 'up' && (k === 'boots' || k === 'net')) ? 'wear' : 'bag';
 // 四位店員（格式同 NPC_DEF；still＝不走路，腿併進身體少 2 次繪製）
 const SHOPKEEP = [
   { id: 'ade', shop: 'mach', still: 1, name: '阿德師', role: '機械行老闆', hair: 'cap', hc: '#3f3f46', cap: '#1e3a5f', skin: '#d9a37c', top: '#3b5b7a', bot: '#374151', acc: 'apron', apron: '#78716c' },
@@ -7137,11 +7165,12 @@ const KP_LINES = {
   arms: { first: ['……東西拿起來看，看好了再拿過來。'], hi: ['嗯，來啦。', '雪原冷，衣服穿暖。'], pick: { 'own:coat': '穿這件，冰洞的寒氣就擋不住你。', 'own:sword': '打了三個月。先掛著欣賞也好。' },
     pay: { wear: '穿上試試……嗯，合身。雪原一次待十分鐘就好。', bag: '好好保養它。' }, poor: ['還差 ¥{d}。不急，我留著。'], poor2: ['還差 ¥{d}。慢慢來。'], has: ['你已經有了。'], max: ['你已經有了。'], need: ['你已經有了。'], far: ['在這裡結帳。'], back: ['放回去了。'], wish: ['錢夠了？'], bye: ['路上小心。'], open: ['開張囉！進來看看。'] },
 };
+for (const o of Object.values(ISLE_OWN)) if (o.city && KP_LINES[o.city]) { Object.assign(KP_LINES[o.city].pick, o.pick || {}); if (o.later) KP_LINES[o.city].later = o.later; } // 空島裝備：店員拿起來時說的話、還不能買時的話
 // 一件商品現在的狀態：can＝現在就能買；why＝has（已擁有）｜max（滿級）｜need（缺前置）｜poor（錢不夠，d＝還差多少）
 function wareState(t, k) {
   const id = t + ':' + k, o = t === 'own' ? OWN[k] : t === 'up' ? UPS[k] : PACKS[k]; if (!o) return null;
   const st = { id, t, k, name: o.name, go: wareGo(t, k), lv: 0, max: 0, why: '', d: 0, need: '', cost: o.cost };
-  if (t === 'own') { if (S.own[k]) st.why = 'has'; }
+  if (t === 'own') { if (S.own[k]) st.why = 'has'; else if (ISLE_OWN[k] && ISLE_OWN[k].why) st.why = ISLE_OWN[k].why() || ''; } // 空島裝備：還不能買的理由（例如還沒上過空島＝later）
   else if (t === 'up') { st.lv = S.up[k] || 0; st.max = o.max; st.cost = upCost(k); if (st.lv >= o.max) st.why = 'max'; else if (o.need && !S.own[o.need]) { st.why = 'need'; st.need = OWN[o.need].name; } }
   else if (S.packs.includes(k)) st.why = 'has';
   if (!st.why && S.money < st.cost) { st.why = 'poor'; st.d = Math.ceil(st.cost - S.money); }
@@ -7875,6 +7904,7 @@ function shopInMat() {
 }
 // 商品外觀：[幾何, 顏色, 矩陣, 發光] 清單，原點在底面中心、正面朝 +z。店裡逐件放進 CZ；手上的縮小模型用同一份清單合併一次（wareMini）
 function wareParts(id) {
+  { const o = id.startsWith('own:') && ISLE_OWN[id.slice(4)]; if (o && o.parts) return o.parts(); } // 空島裝備的模型零件（sky-bow.js／sky-move.js）
   const A = [], B = (w, h, d, c, x, y, z, rx = 0, ry = 0, rz = 0, gl = 0) => A.push([UBOX, c, M4(x, y, z, rx, ry, rz, w, h, d), gl]), Pg = (geo, c, m, gl = 0) => A.push([geo, c, m, gl]);
   const pallet = () => { for (let i = 0; i < 4; i++) B(.95, .04, .2, '#b08a5e', 0, .1, -.36 + i * .24); [-.4, 0, .4].forEach(x => B(.1, .08, .95, '#8a6a46', x, .04, 0)); };
   const kit = c => [0, 1].forEach(i => { const y = .11 + i * .22, r = i * .25; B(.32, .22, .24, '#c8a878', 0, y, 0, 0, r, 0); B(.33, .05, .25, c, 0, y + .03, 0, 0, r, 0); B(.04, .225, .245, '#a07c4e', 0, y, 0, 0, r, 0); });
@@ -8721,6 +8751,7 @@ function npcTopics(who) { // who：說話的居民 id（彩蛋傳聞不讓他用
   add('board', '廣場南邊的公告欄貼了這週的限定訂單，報酬不錯喔。');
   if (S.money >= 2000) add('rich', '你看起來生意很好，有沒有想過買新的機器？');
   rumorTopics(add, who);
+  isleTopics(add, who); // 第 5 堂空島：城市居民聊空島的話題（sky-quest.js）
   return out;
 }
 /* 彩蛋傳聞（10.3）：居民輪流說一句「還沒找到的彩蛋」的線索（聽來的、看到過的，指向世界裡看得到的引子：躺椅、雪天使、發光的罐子、小腳印……）。
@@ -8976,7 +9007,7 @@ function cafeDeal(sp, reward, who, tv) {
 // 週末市集：每週六日擺攤，每週輪替一種稀有凝膠，加上一個打折的裝飾零件包
 const mktOpenNow = () => { const d = new Date().getDay(); return d === 0 || d === 6; };
 function marketOffers() {
-  const w = weekNo(), rares = SPECIES.filter(s => s.rar >= 3), sp = rares[w % rares.length], pk = Object.keys(PACKS).filter(k => !S.packs.includes(k))[0];
+  const w = weekNo(), rares = SPECIES.filter(s => s.rar >= 3 && !s.sky), sp = rares[w % rares.length], pk = Object.keys(PACKS).filter(k => !S.packs.includes(k) && !PACKS[k].isle)[0];
   const list = [{ id: 'gel', t: sp.name + '凝膠 × 3', d: '本週限定的稀有凝膠（不用去' + ZONES.find(z => z.id === sp.zone).name + '也能拿到）', cost: sp.price * 4, c: sp.color, f: () => { S.gel[sp.id] = (S.gel[sp.id] || 0) + 3; discover(sp.id); } }];
   if (pk) list.push({ id: 'pack', t: PACKS[pk].name + '（市集價 7 折）', d: '市集限定的裝飾零件', cost: Math.round(PACKS[pk].cost * .7), c: '#e2e8f0', f: () => { S.packs.push(pk); } }); // c：買到時從攤子飛進手心的光點顏色
   return list;
@@ -9306,6 +9337,7 @@ function rideDriveEv() {
 }
 function rideEv() { const R = RIDE; while (R.on && R.evs && R.ei < R.evs.length && R.t >= R.evs[R.ei][0]) { const f = R.evs[R.ei++][1]; try { f(); } catch (e) { console.error(e); } } }
 function rideStep(dt) {
+  if (RIDE.dir === 'isle') return isleRideStep(dt); // 第 5 堂熱氣球（sky-ride.js）自己管鏡頭與時間
   const R = RIDE; if (!R.on) return; const now = performance.now(), rm = RM();
   // 開快一點：上車之後才按下、按住 0.25 秒以上的空白鍵／E／F／Enter、滑鼠左鍵、快轉圓鈕或在畫面上按住不動；點一下不算。管子裡最多 2 倍
   let held = false; R.hk.forEach(t0 => { if (now - t0 >= 250) held = true; });
@@ -9406,7 +9438,7 @@ function rideEnd() {
 function ridePend() { const p = RIDE.pend; RIDE.pend = null; if (p && !GUI.kind && !TITLE.on) openGui(p[0], p[1]); }
 // 搭車中回主選單、切換存檔：人放回安全的站位、兩台車回站位、霧光曝光圖層還原
 function rideAbort() {
-  const R = RIDE; if (!R.on) return; const sf = R.safe || { x: 0, z: 16, yaw: 0 };
+  const R = RIDE; if (!R.on) return; if (R.dir === 'isle') return isleRideAbort(); /* 熱氣球（sky-ride.js）：自己放人、還原 */ const sf = R.safe || { x: 0, z: 16, yaw: 0 };
   R.on = false; R.pend = null; R.fly = null; R.ph = ''; document.body.classList.remove('riding'); rideSnd.stop(); rideUI(false); [W.taxiV, W.taxiC].forEach(c => { if (c) cabPark(c); });
   P.x = sf.x; P.z = sf.z; P.yaw = sf.yaw; P.y = G(P.x, P.z); P.camY = P.y; P.vx = P.vz = 0; P.pitch = -.05; W.camAway = false; R.tq = [];
   W.cam.layers.mask = 1; if (R.f0) { W.scene.fog.near = R.f0[0]; R.f0 = null; applyQuality(); } W.r.toneMappingExposure = 1; W.r.shadowMap.autoUpdate = true; W.r.shadowMap.needsUpdate = true; CAB_M.body.envMapIntensity = 1; W.envT = 0; TUBES.forEach(T => { T.card.visible = false; });
@@ -9486,14 +9518,13 @@ function rideFly(dt) {
   if (hd > .05) F.yw = lerpAng(F.yw, Math.atan2(-hx, -hz), kd); F.pc += (clamp(-.16 + .4 * Math.atan2(RV2.y - cam.position.y, Math.max(hd, .3)), -.55, .15) - F.pc) * kd;
   RQ.setFromEuler(RE.set(F.pc, F.yw, 0, 'YXZ')); cam.quaternion.copy(F.q0).slerp(F.q1, smooth(.15, .95, tau)).slerp(RQ, F.wc * smooth(0, .3, tau) * (1 - smooth(.6, 1, tau)));
   RV2.set(0, 0, -1).applyQuaternion(cam.quaternion); P.x = cam.position.x; P.z = cam.position.z; P.y = cam.position.y - P.eye; P.camY = P.y; P.yaw = R.lastYaw = Math.atan2(-RV2.x, -RV2.z); P.pitch = Math.asin(clamp(RV2.y, -1, 1)); P.vx = P.vz = P.vy = 0; P.ground = true;
-  skyRideFollow();
 }
 // 落地：城市接著上車（鏡頭已經在右門外、看著後座，門開著）；月光谷就站在中央平地，操作交還
 function rideLand() {
   const R = RIDE, F = R.fly, rm = RM(); W.cam.position.copy(F.E); W.cam.quaternion.copy(F.q1);
   if (R.cab) { R.ph = 'board'; R.t = 0; R.ei = 0; R.fly = null; R.evs = rideBoardSetup(R.cab, 1, rm); return; }
   R.on = false; R.ph = ''; R.fly = null; document.body.classList.remove('riding'); document.body.classList.add('ride-done'); setTimeout(() => document.body.classList.remove('ride-done'), 450); rideUI(false);
-  P.x = F.E.x; P.z = F.E.z; P.y = G(P.x, P.z, F.E.y - 1.62 + .3); P.camY = P.y; P.eye = 1.62; P.vx = P.vz = P.vy = 0; P.yaw = F.yaw1; P.pitch = F.pitch1; P.roll = 0; P.dip = P.dipV = 0; P.ground = true; W.camAway = true; CV.scanNow = 1;
+  P.x = F.E.x; P.z = F.E.z; P.y = G(P.x, P.z, F.E.y - 1.62); /* 帶腳的高度：滑翔終點在表面（空島、橋）上時不被放回地面 */ P.camY = P.y; P.eye = 1.62; P.vx = P.vz = P.vy = 0; P.yaw = F.yaw1; P.pitch = F.pitch1; P.roll = 0; P.dip = P.dipV = 0; P.ground = true; W.camAway = true; CV.scanNow = 1;
   KEYS.clear(); R.hk.clear(); IN.hold = IN.holdE = false; save(); R.tq.splice(0).forEach((m, i) => setTimeout(() => toast(m), 500 + i * 600)); ridePend();
 }
 // 月光谷的「回到中央平地」：筆記本放下的同時往上飛、飛回中央平地，落地時面向北（工坊）。山洞裡、減少動態、已經在旁邊：照舊（homeStamp）
@@ -10408,15 +10439,15 @@ function envStep(dt) {
   W.sun.target.position.copy(shC); W.sun.position.copy(shC).addScaledVector(SUN_D, 66);
   // 換區：在洞裡、滑翔途中、計程車還沒鑽出目的地的洞口（RIDE.out）都不換——出洞、落地、出隧道那一格才換，音樂、環境音、環境粒子和地名字卡同一格切換
   // （計程車在隧道深處就換到另一根管子了，人已經在另一頭；那時換的話配樂會比字卡早 1 秒換掉）
-  const zid = CV.c || skyOn() || (RIDE.on && RIDE.dir === 'balloon') || (RIDE.on && (RIDE.ph === 'fly' || (RIDE.ph === 'drive' && !RIDE.out))) ? W.zoneNow : inCity() ? 'city' : domBiome(P.x, P.z); if (zid !== W.zoneNow) { const prev = W.zoneNow; W.zoneNow = zid; if (prev) zoneArrive(); if (S.zones.includes(zid)) (S.seenZone = S.seenZone || {})[zid] = true; }
+  const zid = CV.c || (RIDE.on && (RIDE.dir === 'isle' || RIDE.ph === 'fly' || (RIDE.ph === 'drive' && !RIDE.out))) ? W.zoneNow : inCity() ? 'city' : ISLE.on ? 'sky' : domBiome(P.x, P.z); if (zid !== W.zoneNow) { const prev = W.zoneNow; W.zoneNow = zid; if (prev) zoneArrive(); if (S.zones.includes(zid)) (S.seenZone = S.seenZone || {})[zid] = true; }
   zcStep();
   caveEnv(dt);
-  skyEnvHook(dt); // 空中：只畫空島的圖層、天色（sky.js）
+  isleEnv(dt); // 第 5 堂空島的霧、天色、太陽強度、雲殼、鏡頭 mask：要在 caveEnv 之後（太陽強度上面是直接指定的）
 }
 // 距離剔除：超出霧距的道具區塊不繪製（大城市時整片山谷都不畫）
 const LOD_D = LOW ? 30 : 50, SHADOW_D = 52; // 50m 涵蓋整個陰影範圍（含視線前方偏移），遠角的樹也有陰影
 function cullChunks(at = P) {
-  const fogFar = (W.scene.fog ? W.scene.fog.far : 260) + 12, city = inCity(at.x);
+  const fogFar = (W.scene.fog ? W.scene.fog.far : 260) + 12, city = inCity(at.x) || ISLE.hideGround; // 空島模式：整片山谷都不畫（和大城市一樣）
   for (const c of W.chunks) {
     const u = c.userData, dx = Math.max(u.x0 - at.x, 0, at.x - u.x1), dz = Math.max(u.z0 - at.z, 0, at.z - u.z1), d = Math.hypot(dx, dz);
     c.visible = !city && d < Math.min(u.far * (W.vegFar || 1), fogFar); if (u.pair) u.pair.visible = c.visible; if (!c.visible) continue;
@@ -10660,7 +10691,7 @@ function simAim(dt) {
   else if (GUI.kind || RIDE.on) { setHTML($('#prompt'), ''); if (TARGET) { TARGET = null; renderRing(); } }
   ringBeat();
   // 按住互動鍵連續捏（節奏較慢，想拿「完美節奏」要自己抓拍點）
-  if ((IN.hold || IN.holdE) && !GUI.kind && !TK.on && !RIDE.on) { IN.holdT -= dt; if (IN.holdT <= 0) { IN.holdT = .55; if (TARGET && TARGET.type === 'slime') act(); } }
+  if ((IN.hold || IN.holdE) && !GUI.kind && !TK.on && !RIDE.on) { IN.holdT -= dt; if (IN.holdT <= 0) { IN.holdT = isleHoldT(TARGET) || .55; if (TARGET && TARGET.type === 'slime') act(); } }
   if (W.sneakUI !== !!P.sneak) { W.sneakUI = !!P.sneak; $('#vig').classList.toggle('on', W.sneakUI); $('#btnSneak').classList.toggle('on', W.sneakUI); } // 潛行的用處寫在海岸那張奶奶的筆記（gn4）
 }
 /* 介面開著（過場已經結束）時的省電：n＝距離上次重畫幾格、fdt＝平滑後的每格秒數、shN＝降頻後畫了幾次還沒更新陰影。
@@ -10730,7 +10761,7 @@ window.SlimeGame = {
   get S() { return S; }, get M() { return M; }, get BN() { return BN; }, get NET() { return NET; }, get trend() { return trend; },
   get invSel() { return invSel; }, get tab() { return tab; }, get kind() { return GUI.kind; }, likeT: () => W.likeT || {},
   get title() { return TITLE; }, get nb() { return NPG; }, get cf() { return CF; }, get brPick() { return BRP.k; }, get cfl() { return CFL.on ? { at: CFL.at, here: `${fmtTime(S.last)}\u00a0存檔 · ${fmt(S.money)} · 粉絲\u00a0${Math.floor(S.fans)} · 區域\u00a0${S.zones.length}/${ZONES.length}` } /* 不換行空格：窄的時候「區域」和數字不拆成兩行 */ : null; }, saves: () => savesInfo().map(e => ({ slot: e.slot, label: saveLabel(e), html: saveCardHTML(e) })), // 筆記本的其他頁與確認頁（NotePages.tsx）
-  get inCity() { return !!P && inCity(); }, get riding() { return RIDE.on; }, get rideDir() { return RIDE.on ? RIDE.dir : ''; }, saveCount: () => savesInfo().length, MAX_SAVES, hasSave: () => !!lsGet(SAVE_KEY) && S.seen, fmtTime, SENS_N, XP_LV,
+  get inCity() { return !!P && inCity(); }, get riding() { return RIDE.on; }, get rideDir() { return RIDE.on ? RIDE.dir : ''; }, saveCount: () => savesInfo().length, get isle() { return ISLE.on; }, get isleAir() { return ISLE.air; }, get isleLive() { return ISLE_LIVE; }, get isleSt() { return S.sky ? S.sky.st : 0; }, isleUi: k => isleUi(k), ISLE_IDS, /* 第 5 堂空島：介面資料（isle＝在不在空島，所以方法叫 isleUi） */ MAX_SAVES, hasSave: () => !!lsGet(SAVE_KEY) && S.seen, fmtTime, SENS_N, XP_LV,
   MG, STEPS, MKEY, ownAny, TOUCH, QUIRK, MASTER_N, AUTO_T,
   get L() { return L; }, get D() { return D; }, get decorSel() { return { p: decorSt.p, sel: decorSt.sel }; }, BRANCHES,
   branchReady, contractItems, shopItem, shopPrice,

@@ -889,7 +889,7 @@ function caveMouth(c, def, k) {
 /* ---------- 移動：在洞裡用曲線算地面與牆壁（tryMove 一開始先問這裡） ---------- */
 // 回傳 true/false＝洞裡已處理；undefined＝不在洞裡，照一般地形走
 function caveMove(dx, dz) {
-  if (!CAVES.length) return undefined; const nx = P.x + dx, nz = P.z + dz;
+  if (!CAVES.length || ISLE.on || ISLE.high) return undefined; // 第 5 堂空島：在島上、島間的高空不會被洞口吸進去 const nx = P.x + dx, nz = P.z + dz;
   if (!CV.c) {
     for (const c of CAVES) for (const e of c.ends) {
       if (Math.abs(nx - e.x) > 10 || Math.abs(nz - e.z) > 10) continue;
@@ -965,7 +965,7 @@ function caveEnv(dt) {
   const R = INTRO.on ? INTRO.v : CV;
   // 讀檔或傳送之後人在洞裡（例如存檔時正在洞裡）：找出是哪個洞（山脊上走不到，人在洞的範圍裡一定是在洞裡）；
   // 舊存檔的位置在洞壁外一點點（洞的曲線改過）、頭上又是山體，就拉回洞裡
-  if (!INTRO.on && !CV.c && (++CV.scanN % 20 === 0 || CV.scanNow)) { let h = caveAt(P.x, P.z); if (!h) for (const c of CAVES) { const q = caveQ(c, P.x, P.z, null); if (q.s > 3 && q.s < c.L - 3 && Math.abs(q.l) < q.w + 2.5 && H(P.x, P.z) > q.y + q.h) { const k = (Math.abs(q.l) - Math.max(.15, q.w * .84 - P.r)) * Math.sign(q.l); P.x -= q.nx * k; P.z -= q.nz * k; h = { c, q: Object.assign({}, caveQ(c, P.x, P.z, q.i)) }; break; } } if (h) { caveEnter(h.c, h.q.s < h.c.L / 2 ? 1 : -1); CV.i = h.q.i; CV.s = h.q.s; P.y = h.q.y; P.vy = 0; if (CV.scanNow) P.camY = P.y; } CV.scanNow = 0; }
+  if (!INTRO.on && !CV.c && !ISLE.on && !ISLE.high && (++CV.scanN % 20 === 0 || CV.scanNow)) { let h = caveAt(P.x, P.z); if (!h) for (const c of CAVES) { const q = caveQ(c, P.x, P.z, null); if (q.s > 3 && q.s < c.L - 3 && Math.abs(q.l) < q.w + 2.5 && H(P.x, P.z) > q.y + q.h) { const k = (Math.abs(q.l) - Math.max(.15, q.w * .84 - P.r)) * Math.sign(q.l); P.x -= q.nx * k; P.z -= q.nz * k; h = { c, q: Object.assign({}, caveQ(c, P.x, P.z, q.i)) }; break; } } if (h) { caveEnter(h.c, h.q.s < h.c.L / 2 ? 1 : -1); CV.i = h.q.i; CV.s = h.q.s; P.y = h.q.y; P.vy = 0; if (CV.scanNow) P.camY = P.y; } CV.scanNow = 0; }
   if (CV.c && !INTRO.on) { const q = caveQ(CV.c, P.x, P.z, CV.i); if (q.s < -3 || q.s > CV.c.L + 3 || Math.abs(q.l) > q.w + 3) { CV.c = null; } }
   const c = R.c, s = R.s; let k = 0, mode = 'out';
   if (c) { k = smooth(1.5, c.sIn, s) * (c.dead ? 1 : 1 - smooth(c.L - c.sIn, c.L - 1.5, s)); mode = s > c.sIn && (c.dead || s < c.L - c.sIn) ? 'deep' : 'mouth'; }
@@ -1443,7 +1443,7 @@ function introResolve() {
     if (!hit && CV.c) { const q = caveQ(CV.c, P.x, P.z, CV.i); if (q.s > -1.6 && q.s < CV.c.L + 1.6 && Math.abs(q.l) < q.w + 1) hit = { c: CV.c, q: Object.assign({}, q) }; } // 正站在洞口上：維持原本的狀態
     if (!hit && caveRegion(P.x, P.z) === 'south') { hit = caveAt(P.x, P.z, 1.05); if (!hit || !hit.c.dead) { hit = null; P.x = 0; P.z = 16; P.yaw = 0; P.pitch = -.08; moved = true; } } // 南方山上（舊存檔）：回出生點
     if (hit) { const { c, q } = hit; if (CV.c !== c) caveEnter(c, q.s < c.L / 2 ? 1 : -1); CV.i = q.i; CV.s = q.s; CV.l = q.l; kind = c.dead ? 'moon' : 'tube'; }
-    else { CV.c = null; kind = caveRegion(P.x, P.z); if (kind === 'south') kind = 'plain'; }
+    else { CV.c = null; kind = isleIntroKind() || caveRegion(P.x, P.z); if (kind === 'south') kind = 'plain'; } // 第 5 堂空島：讀檔時人在島上（sky-ride.js 回 'sky'）
   }
   P.y = G(P.x, P.z, P.y); P.camY = P.y; P.vy = P.vx = P.vz = 0; P.dip = P.dipV = 0; P.roll = 0; P.eye = IN.sneak ? 1.18 : 1.62; if (moved) save(); // 帶著 initPlayer 算好的腳的高度：存在橋上的還是站在橋面
   return kind;
@@ -1570,6 +1570,7 @@ function introPlan() {
   if (rm) { IPCLR = 2; try { push(rmRoute()); } finally { IPCLR = null; } }
   else if (kind === 'plain') for (const c of (F.cave != null ? [byId(F.cave)] : open)) { const R = plainRoute(c); push(R, (R.th > 2.094 ? 3 : 0) + (ipLocked(c) ? 1.5 : 0) + (st ? 1.5 * R.turn0 / Math.PI : 0) + rnd() * 1.2); }
   else if (kind === 'coast' || kind === 'volcano' || kind === 'snow') push(regionRoute(open.find(o => o.def.to === kind)));
+  else if (kind === 'sky') { const R = isleIntroRoute({ eye, rm, route, land, finish }); if (R) push(R); } // 第 5 堂空島：往上穿雲、落在島上（sky-ride.js；沒有路線時核心的保險會用雲殼換到空島）
   else if (kind === 'tube' || kind === 'moon') {
     const c = CV.c, sp = CV.s, i = clamp(Math.round(sp / CAVE_STEP), 0, c.n - 1), face = (eye.f.x * c.TX[i] + eye.f.z * c.TZ[i]) >= 0 ? 1 : -1;
     if (c.dead && face < 0 && sp >= 40 && c.lake && F.entry == null) push(lakeRoute(c));

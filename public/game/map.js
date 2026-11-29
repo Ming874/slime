@@ -101,7 +101,7 @@ function nmSeed(b) {
   return add;
 }
 function nmStep() {
-  if (!W.ready || TITLE.on || !P || INTRO.on || RIDE.on || CV.c || inCity()) return; // 開場、搭車、山洞裡（在山的底下）、大城市都不算
+  if (!W.ready || TITLE.on || !P || INTRO.on || RIDE.on || CV.c || inCity() || ISLE.on || ISLE.high) return; // 第 5 堂空島：島上的格子記在 S.sky.map（sky.js） // 開場、搭車、山洞裡（在山的底下）、大城市都不算
   const b = nmBits(); let add = S.map ? 0 : nmSeed(b); add += nmMark(b, P.x / K, P.z / K, 9, 40);
   if (add) { S.map = NMAP.s = nmEnc(b); if (GUI.kind === 'pause' && tab === 'map') ui('map'); }
 }

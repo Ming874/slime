@@ -28,7 +28,9 @@ jobs:
       - name: Build (Next.js static export)
         run: npm run build
       - name: JavaScript syntax (game engine, server)
-        run: node --check public/game/game.js && node --check server/server.js
+        run: for f in public/game/*.js server/server.js; do node --check "$f" || exit 1; done
+      - name: Sky island unit tests (save sanitizer, network cleaner)
+        run: node --test scripts/
       - name: Server tests (fake Google login, allowlist, saves)
         run: npm test
       - name: Caddyfile
