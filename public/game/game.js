@@ -2817,13 +2817,20 @@ function nookLake(M) {
   // 冰屋：雪磚一層層堆成圓頂（外面亮白、裡面點著燭光很暖），入口通道朝向湖面
   const [ix, iz] = nw('igloo'), face = Math.atan2(cx - ix, cz - iz), gy = NOOK_DIG[7].w * K, a = kt.at(ix, iz, 0, face, gy), R = 2.7, GAP = .62; // GAP：門洞左右各留多少弧度
   // 下面兩層在入口方向（區域 +z，SphereGeometry 的 φ＝π/2）留一個門洞；上面兩層是完整的圓頂
-  const band = (mat, r, t0, t1, col, mir, n = 3) => { const open = t1 > .8, g = new THREE.SphereGeometry(r, 20, n, open ? Math.PI / 2 + GAP : 0, open ? PI2 - GAP * 2 : PI2, t0, t1 - t0); a(mat, g, col, 0, -.05, 0, 0, 0, 0, mir ? -1 : 1, 1, 1); };
-  [[0, .38], [.38, .76], [.76, 1.15], [1.15, Math.PI / 2]].forEach(([t0, t1], i) => { band(M.soft, R, t0, t1, i % 2 ? '#e6edf5' : '#f8fafc'); band(M.warm, R - .12, t0, t1, '#cfdbe8', true, 2); }); // 外牆＋內壁（鏡像）
-  for (let i = 0; i < 3; i++) { const th = .38 * (i + 1), low = i === 2; a(M.flat, new THREE.TorusGeometry(R * Math.sin(th) + .01, .025, 3, 32, low ? PI2 - GAP * 2 : PI2), '#cbd5e1', 0, R * Math.cos(th) - .05, 0, Math.PI / 2, 0, low ? Math.PI / 2 + GAP : 0); }
-  const TW = 1.25, TL = 1.6, TZ = R - .8;
-  [-1, 1].forEach(s => { a(M.soft, new THREE.BoxGeometry(.3, .62, TL), '#f1f5f9', s * (TW + .15), .26, TZ + TL / 2); a(M.warm, new THREE.BoxGeometry(.05, .62, TL), '#cfdbe8', s * (TW - .02), .26, TZ + TL / 2); });
-  a(M.soft, new THREE.CylinderGeometry(TW + .3, TW + .3, TL, 14, 1, true, Math.PI / 2, Math.PI), '#f1f5f9', 0, .57, TZ + TL / 2, Math.PI / 2, 0, 0);
-  a(M.warm, new THREE.CylinderGeometry(TW, TW, TL, 14, 1, true, Math.PI / 2, Math.PI), '#cfdbe8', 0, .57, TZ + TL / 2, Math.PI / 2, 0, 0, -1, 1, 1);
+  // 門洞跟著入口通道的拱形收窄：圓頂下半部切成幾圈細的環，每一圈的門洞寬度落在通道內壁與外殼之間（內壁 TW、外殼 TW＋0.3，拱心高 0.57）。
+  // 原本整片用同一個角度（GAP）挖，門洞上緣比拱頂寬，通道和圓頂接起來的地方會露出縫、看得到屋裡（破圖）
+  const TW = 1.25, TO = TW + .3, TZ = 1, TL = R - .8 + 1.6 - TZ, YA = .57; // 通道屋裡那一端一路接到圓頂上（見下面的 snap），出口位置不變
+  const wAt = (r, y) => y <= YA ? r : Math.sqrt(Math.max(0, r * r - (y - YA) ** 2)), yAt = th => R * Math.cos(th) - .05;
+  const gapOf = (t0, t1) => { const g = (wAt(TO, yAt(t0)) + wAt(TW, yAt(t1))) / 2, rr = R * Math.sin((t0 + t1) / 2); return g <= .02 ? 0 : Math.asin(Math.min(.99, g / rr)); };
+  const band = (mat, r, t0, t1, col, mir, n = 3) => { const gp = gapOf(t0, t1), g = new THREE.SphereGeometry(r, 20, n, gp ? Math.PI / 2 + gp : 0, gp ? PI2 - gp * 2 : PI2, t0, t1 - t0); a(mat, g, col, 0, -.05, 0, 0, 0, 0, mir ? -1 : 1, 1, 1); };
+  [[0, .38, 3], [.38, .76, 3], [.76, .89, 1], [.89, 1.02, 1], [1.02, 1.15, 1], [1.15, 1.29, 1], [1.29, 1.43, 1], [1.43, Math.PI / 2, 1]].forEach(([t0, t1, n]) => { band(M.soft, R, t0, t1, t0 < .38 || (t0 >= .76 && t0 < 1.15) ? '#f8fafc' : '#e6edf5', false, n); band(M.warm, R - .12, t0, t1, '#cfdbe8', true, Math.min(n, 2)); }); // 外牆＋內壁（鏡像）
+  for (let i = 0; i < 3; i++) { const th = .38 * (i + 1), gp = i === 2 ? gapOf(th - .01, th + .01) : 0; a(M.flat, new THREE.TorusGeometry(R * Math.sin(th) + .01, .025, 3, 32, gp ? PI2 - gp * 2 : PI2), '#cbd5e1', 0, R * Math.cos(th) - .05, 0, Math.PI / 2, 0, gp ? Math.PI / 2 + gp : 0); }
+  // 通道（側牆＋拱頂）：先擺到冰屋的座標，再把靠屋裡那一端的每個頂點推到圓頂的球面上（外殼貼外牆、內壁貼內壁）：
+  // 通道剛好接在圓頂上，不會有縫（看得到屋裡）、也不會有一截插進屋裡
+  const snap = (geo, rs, m) => { geo.applyMatrix4(m); const p = geo.attributes.position, mid = TZ + TL / 2; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); if (p.getZ(i) < mid) p.setZ(i, Math.sqrt(Math.max(0, rs * rs - x * x - (y + .05) ** 2))); } geo.computeVertexNormals(); return geo; };
+  [-1, 1].forEach(s => { a(M.soft, snap(new THREE.BoxGeometry(.3, .62, TL), R - .03, M4(s * (TW + .15), .26, TZ + TL / 2)), '#f1f5f9'); a(M.warm, snap(new THREE.BoxGeometry(.05, .62, TL), R - .14, M4(s * (TW - .02), .26, TZ + TL / 2)), '#cfdbe8'); });
+  a(M.soft, snap(new THREE.CylinderGeometry(TO, TO, TL, 14, 1, true, Math.PI / 2, Math.PI), R - .03, M4(0, YA, TZ + TL / 2, Math.PI / 2, 0, 0)), '#f1f5f9');
+  a(M.warm, snap(new THREE.CylinderGeometry(TW, TW, TL, 14, 1, true, Math.PI / 2, Math.PI), R - .14, M4(0, YA, TZ + TL / 2, Math.PI / 2, 0, 0, -1, 1, 1)), '#cfdbe8');
   { // 牆壁碰撞：沒有的話走得進牆裡，鏡頭會看到牆的背面（破圖）
     const lw = (lx, lz) => [ix + lx * Math.cos(face) + lz * Math.sin(face), iz - lx * Math.sin(face) + lz * Math.cos(face)];
     for (let k = 0; k < 28; k++) { const t = k / 28 * PI2, off = Math.atan2(Math.sin(t), Math.cos(t)); if (Math.abs(off) < GAP + .12) continue; const [wx, wz] = lw(Math.sin(t) * (R - .06), Math.cos(t) * (R - .06)); addCol({ x: wx, z: wz, r: .32 }); }
