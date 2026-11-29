@@ -1076,3 +1076,27 @@ function isleSan(o, s, okP, fixP) { try { /* 2.14 */ } catch (e) { console.warn(
   regionStep((dt, t) => { try { isleStep(dt, t); } catch (e) { isleErr(e); } });
 })();
 ```
+
+---
+
+## 附錄 C　M0 實作紀錄（2026-11-30，主控親手做；M1 的 agent 先讀這裡）
+
+**基底改變：** 開工後才發現遠端 main 已經有一版空島（a278c31「第 5 堂 1～2」，以下稱 **v0**：單檔 `sky.js`，約 46 KB，已上 production）。分支 `lesson5-sky` 已 rebase 到 origin/main，**v0 的 `sky.js` 被本計畫的核心取代**；v0 的玩法程式（熱氣球走 RIDE 的 fly 階段、雲朵傘、上升氣流、掉落被接住、雲海貼圖、俯瞰貼圖、熱氣球模型、氣流著色器）完整留在 `$SP/ref/sky-v0.js`（game.js 的 v0 掛勾在 `$SP/ref/sky-v0-gamejs.diff`）——**A1、A2、A3 可以直接參考或搬用其中好的部分，但座標、換場方式（v0 用 2D 白閃，違反 D3）、檔案切分一律照本計畫**。v0 的座標（例如月光之巔在 (0, −118)）不安全，不要沿用。
+
+**和計畫書不同的地方：**
+| 項目 | 計畫書 | 實作 | 原因 |
+|---|---|---|---|
+| `SlimeGame.isle(k)` | 方法叫 `isle` | **`SlimeGame.isleUi(k)`**；`SlimeGame.isle` 是 getter（在不在空島） | 同一個物件字面值裡兩個同名鍵，後面的會蓋掉前面的 |
+| v0 存檔 | — | `isleSan` 開頭偵測 v0（沒有 `v`、有 `arr`／`bridge`／`museum`）→ `isleFromV0`：上過空島＝st 1、雲橋①＝2、雲橋②＝3、打贏風暴王＝6；`boss.done/tries/perfect` 換成 `boss: { done, tries, wins, pf }`（交給 A6 的 `save.san` 讀）。`museum` 不換算 | v0 讀檔時把完成夢想的存檔一律設 museum 4，換算會讓老玩家跳過整條主線 |
+| `OWN_KEYS` | `...Object.keys(ISLE_OWN)` | 另外固定留 `'bow', 'umb'` | v0 已經賣過弓和傘，模組登記前讀檔也不能丟 |
+| `OWN` 字面值 | — | v0 留下的 `bow`（¥1,000）、`umb`（¥600、shop 'cloud'）還在；A3／A5 用 `isleAddOwn` 登記後由 H25 的迴圈覆蓋（價格照本計畫 A5、A6） | 保留 v0 存檔相容 |
+| `SHIP_KEYS` | — | v0 加了 `'bow'`；`wareGo` 先看 `ISLE_OWN[k].go`，所以 A5 登記 `go: 'bag'` 就不會走氣球木箱 | — |
+| `PAPER_IDS` | — | 另外留 v0 的 `storm_hint|storm|range_note|sky_[a-z]{1,10}` | v0 玩家手帳裡的紙不能讀檔就消失 |
+| 管理員傳送（v0 的 `ADM_TP.sky`） | — | 改成 `isleFlash('sky', 'tp', …)` 送到雲港安全落點 | v0 讀 `SK_DATA` |
+| H67 頭像合併 | M0 | **還沒做**（列為 M1 之後的待辦） | 和空島核心無關、風險高，單獨做比較好驗 |
+| `isleTpTo(x, z, y, yaw)` | — | 核心新增：放人＋清速度；落點高度對不上表面時落在那一點最上面的空島表面 | 測試平台只有一層 |
+| 雲殼 | 2.8 | 照做；`ISLE.dev.log` 記每格 `{ t, y, mask, o, swap, l2, jobMs }` | — |
+
+**M0 驗收結果（無頭 Brave）：** 桌機與 LOW 都通過 M0-4～M0-11、M0-13、M0-15：換場在第 13 格、前 2 格雲殼 1.0、沒有任何 mask 在非全白時改變、`#introFade` 一直 0；空島模式 5 次繪製（桌機 2.0 萬、LOW 1.3 萬三角形）；1 s 走 4.38 m、跳 1.12 m、測試平台 sweep 0；六座島都傳送得到；島上、半空、沒有 sky 的舊存檔、v0 存檔讀檔都正確；0 錯誤。M0-3（地面不變）：和 origin/main 比，出生點／抬頭／工坊 ±2.3%；海岸、雪原多約 20～36 次、火山少 35 次，三輪一致——差異來自拿掉 v0（v0 在載入時登記島的表面，地面花草會避開那些位置；v0 的月光之巔從火山看得到），不是掛勾造成的。單元測試 `node --test scripts/` 5 項全過。
+
+**M1 開工時的共用測試前導：** `$SP/tests/prelude.js`（進遊戲、跳過開場、`meter`、`tp`、`errs`）。
