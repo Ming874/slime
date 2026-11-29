@@ -708,3 +708,6 @@ body.touch #compass,body.touch #objective{pointer-events:auto;cursor:pointer}
   #sTrend .tx{display:none}
   /* 直向手機的 HUD 由上往下排：錢／粉絲／流行 → 指南針（+68～+106）→ 時間條（clockLayout 放在指南針正下方，+112～+142）→ 目標面板（+152），互不重疊 */
   body.touch #objective{top:calc(max(12px,env(safe-area-inset-top)) + 152px)}}
+
+/* 第 5 堂空島：穿過雲海的那一下畫面變白（sky.js 控制透明度） */
+#skyFlash{position:fixed;inset:0;background:#fff;pointer-events:none;z-index:5;opacity:0}

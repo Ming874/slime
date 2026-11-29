@@ -139,9 +139,9 @@ const AVATARS = [
 const avatarOf = id => AVATARS.find(a => a.id === id) || AVATARS[0];
 const NPC_IDS = ['yun', 'chen', 'zhe', 'mei', 'jie', 'lin', 'yu', 'leo', 'kai', 'wang', 'zhang', 'anna'];
 // 宅配（氣球木箱）的機器與四間店：sanitize 在存檔區就要用，所以放在這裡（OWN、SHOPS 在後面才宣告，讀檔時還在暫時死區）
-const SHIP_KEYS = ['slicer', 'coater', 'dryer', 'decor', 'live'], SHOP_IDS = ['mach', 'mall', 'gear', 'arms'];
+const SHIP_KEYS = ['slicer', 'coater', 'dryer', 'decor', 'live', 'bow'], SHOP_IDS = ['mach', 'mall', 'gear', 'arms'];
 // 收進手帳的紙：sanitize 在讀檔時就執行，比 PAPERS 早（還在暫時死區，用到會丟例外、被 load() 當成壞檔而開新遊戲），所以只能用這裡的字串白名單
-const PAPER_IDS = /^(granny|gift|pc_(coast|volcano|snow)|sk_(forest|coast|volcano|snow|city)|note[0-2]|hole|bottle|info_(tree|light|ice)|arms|live|gn[1-8]|moon|branch|dream|mural_(sea|lava|ice))$/, ROAD_IDS = ['coast', 'volcano', 'snow'];
+const PAPER_IDS = /^(granny|gift|pc_(coast|volcano|snow)|sk_(forest|coast|volcano|snow|city)|note[0-2]|hole|bottle|info_(tree|light|ice)|arms|live|gn[1-8]|moon|branch|dream|mural_(sea|lava|ice|moon)|storm_hint|storm|range_note|sky_[a-z]{1,10})$/, ROAD_IDS = ['coast', 'volcano', 'snow'];
 // 奶奶的筆記（gn1～gn8，6.1）：手帳裡那張紙 → 算進哪一個小秘密（前綴＝手帳上標的地方：home 工坊、cave 山洞）；讀檔時找到過的就補進手帳（同樹洞的紙條）
 const GN_EGG = { gn1: 'home_gn1', gn2: 'home_gn2', gn3: 'forest_gn', gn4: 'coast_gn', gn5: 'volcano_gn', gn6: 'snow_gn', gn7: 'cave_gn1', gn8: 'cave_gn2' };
 const SAVE_KEY = 'slime_world_v1';
@@ -167,6 +167,7 @@ function fresh() {
     out: 0, // 網站貨架旁出貨箱裡還沒寄出的包裹（玩家回到工坊附近時綁上氣球飛走）
     altN: 0, // 「按 Alt 放開滑鼠」提示出現過幾次（只在前 3 次鎖定滑鼠時出現）
     moon: { l: 0, b: 0 }, // 第二幕「月光回來」（story.js）：遺跡四根石柱亮了哪幾根（位元）、巨樹開過花沒
+    sky: skyFresh(), // 第 5 堂空島（sky.js）：到過空島、雲橋、博物館階段、風暴王、靶場、每日上限
   };
 }
 // 讀檔時修正壞掉或過舊的資料，避免任何一筆異常資料讓遊戲當掉
@@ -199,7 +200,7 @@ function sanitize(o) {
   if (!('xp' in o)) s.xp = Math.round((+o.fans || 0) * 2 + (+o.sales || 0) * 2); s.xp = Math.max(0, Math.floor(+s.xp) || 0);
   s.hb = clamp(Math.floor(+s.hb) || 0, 0, 8); s.sens = clamp(Math.floor(+s.sens) || 0, 0, 2);
   // 已購買的設備：只保留有效項目；改版前（設備內建）的舊存檔自動補發
-  const OWN_KEYS = ['slicer', 'coater', 'dryer', 'decor', 'live', 'coat', 'sword'], OLD_OWN = ['slicer', 'coater', 'dryer', 'decor', 'live'];
+  const OWN_KEYS = ['slicer', 'coater', 'dryer', 'decor', 'live', 'coat', 'sword', 'bow', 'umb'], OLD_OWN = ['slicer', 'coater', 'dryer', 'decor', 'live'];
   if (!o.own || typeof o.own !== 'object') { s.own = {}; if (o.seen && ((+o.sales || 0) > 0 || Object.values(obj(o.codex)).some(c => c && c.made > 0))) { OLD_OWN.forEach(k => s.own[k] = true); s.ownMigrated = true; } }
   else s.own = Object.fromEntries(Object.entries(o.own).filter(([k, v]) => OWN_KEYS.includes(k) && v).map(([k]) => [k, true]));
   // 已經解鎖雪原的舊存檔：補發保暖衣，避免被突然擋在雪原外面
@@ -242,6 +243,7 @@ function sanitize(o) {
   s.roads = Object.fromEntries(Object.entries(obj(o.roads)).filter(([k, v]) => ROAD_IDS.includes(k) && v).map(([k]) => [k, 1]));
   s.cave = caveSan(o.cave); // 山洞：走過哪些洞、拍過的壁畫、苔蘚（caves.js）
   s.map = nmSan(o.map); // 手繪地圖走過的格子（map.js）：舊存檔沒有＝白紙
+  s.sky = skySan(o.sky); if (s.done && s.sky.museum < 4) s.sky.museum = 4; // 第 5 堂空島（sky.js）；改版前已經開館的存檔視為博物館已經蓋好
   s.moon = moonSan(o.moon, s.codex); // 遺跡的四根石柱（story.js）：舊存檔依圖鑑補亮該亮的柱子
   return s;
 }
@@ -4638,7 +4640,8 @@ function bindInput() {
     if (IN.drag && e.pointerId === IN.drag.id) { const d = IN.drag; IN.drag = null; if (d.moved < 6 && !locked() && !GUI.kind) actAt(d.x, d.y); }
   };
   addEventListener('pointerup', up); addEventListener('pointercancel', up);
-  $('#btnJump').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); jump(); });
+  $('#btnJump').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); jump(); IN.jumpHold = true; });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => $('#btnJump').addEventListener(ev, () => { IN.jumpHold = false; })); // 按住＝在空中打開雲朵傘（sky.js）
   $('#btnAct').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); try { audio(); } catch (_) { } act(true); IN.hold = true; IN.holdT = .55; }); // 長按手掌鍵＝在手上捏（按不到 0.18 秒放開不算）
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => $('#btnAct').addEventListener(ev, () => { IN.hold = false; }));
   $('#btnRun').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); IN.run = !IN.run; if (IN.run) { IN.sneak = false; $('#btnSneak').classList.remove('on'); } $('#btnRun').classList.toggle('on', IN.run); });
@@ -4739,7 +4742,8 @@ function bumpTree(c) {
   if (S.sound) { const ac = audio(); noise(ac, ac.currentTime, .35, 2600, .6, .05, 'bandpass'); noise(ac, ac.currentTime + .08, .25, 1800, .6, .035, 'bandpass'); }
 }
 function tryMove(dx, dz) {
-  { const cm = caveMove(dx, dz); if (cm !== undefined) return cm; } // 在山洞裡（或剛走進洞口）：地面與牆壁用山洞的曲線算
+  { const cm = caveMove(dx, dz); if (cm !== undefined) return cm; }
+  { const sm = skyMove(dx, dz); if (sm !== undefined) return sm; } // 在空中（空島、雲橋、滑翔、上升氣流）：底下地面的坡度與樹不擋（sky.js） // 在山洞裡（或剛走進洞口）：地面與牆壁用山洞的曲線算
   let nx = P.x + dx, nz = P.z + dz; const h0 = G(P.x, P.z, P.y), ov0 = WALK_OV, h1 = G(nx, nz, P.y), s1 = WALK_ON, d = Math.hypot(dx, dz) || 1e-6; // 帶腳的高度：橋面上的坡度用橋面算，橋底下用地形算
   // 前面的表面跨不上去、又會插進身體（溪中間的踏腳石、低矮的橋身、拱腳）：像撞到石頭一樣停住。比的是「插多深」而不是「有沒有插到」：
   // 已經卡在裡面的人（傳送、舊存檔）往外走會越來越淺、走得出來；原本只要這一點擋到就放行，在拱底下跳起來擋到一下，落地後就一路穿過橋身
@@ -4774,7 +4778,7 @@ function playerStep(dt) {
   // 潛行（按住 C／觸控潛行鍵）：較慢、視角降低、腳步輕，怕生的史萊姆不容易察覺
   P.sneak = GUI.kind ? P.sneak : KEYS.has('KeyC') || IN.sneak; // 介面開著（playerStep 只剩重力）：維持打開那一刻的姿勢，鏡頭高度不跟著變
   const run = !P.sneak && (KEYS.has('ShiftLeft') || KEYS.has('ShiftRight') || IN.run) && !!(f || s); P.running = run;
-  const spd = (P.sneak ? 2.2 : run ? 7.5 : 4.3) * (1 + .1 * S.up.boots) * (S.frozen ? .5 : 1) * caveSpeed(run);
+  const spd = (P.sneak ? 2.2 : run ? 7.5 : 4.3) * (1 + .1 * S.up.boots) * (S.frozen ? .5 : 1) * caveSpeed(run) * skySpeed();
   const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw), wx = (-sy * f + cy * s) * spd, wz = (-cy * f - sy * s) * spd;
   // 加速度與摩擦：起步與停下都有一點慣性，空中轉向較弱
   const acc = (P.ground ? ((f || s) ? 34 : 26 * caveSlip()) : 7) * dt; let ex = wx - P.vx, ez = wz - P.vz; const el = Math.hypot(ex, ez); if (el > acc && el > 1e-6) { ex *= acc / el; ez *= acc / el; }
@@ -4782,7 +4786,8 @@ function playerStep(dt) {
   if (P.vx && !tryMove(P.vx * dt, 0)) P.vx = 0; if (P.vz && !tryMove(0, P.vz * dt)) P.vz = 0;
   P.jb = Math.max(0, P.jb - dt); P.coy = P.ground ? .12 : Math.max(0, P.coy - dt);
   if (P.jb > 0 && P.coy > 0) { P.vy = P.sneak ? 5.6 : 7.2; P.ground = false; P.coy = 0; P.jb = 0; sfx.jump(); }
-  const vy0 = P.vy, y0 = P.y; P.vy -= 22 * dt; P.y += P.vy * dt;
+  skyPhys(dt); // 上升氣流把人托高、雲朵傘慢慢飄、掉到雲海被雲接住（sky.js 設定 P.gm／P.vmin）
+  const vy0 = P.vy, y0 = P.y; P.vy -= 22 * dt * (P.gm == null ? 1 : P.gm); if (P.vy < P.vmin) P.vy = P.vmin; P.y += P.vy * dt;
   if (P.y > y0) { G(P.x, P.z, y0); if (P.y + WALK_HEAD > WALK_CEIL) { P.y = Math.max(y0, WALK_CEIL - WALK_HEAD); P.vy = Math.min(P.vy, 0); } } // 往上跳：頭頂到橋身的底面就停住（撞頭），不會跳進冰拱裡
   const g = G(P.x, P.z, Math.max(y0, P.y)); P.surf = WALK_ON; // 用這一格落下之前的腳：掉得快也不會一格穿過橋面
   if (P.y <= g) { if (!P.ground && vy0 < -3.5) { const k = clamp((-vy0 - 3.5) / 10, 0, 1); P.dipV -= 1.4 + k * 3.2; sfx.land(k, footAt()); } P.y = g; P.vy = 0; P.ground = true; }
@@ -6417,9 +6422,10 @@ const RENDER = { admin: () => ui('admin'), paper: () => ui('paper'), bench: rend
 /* ---------- 開發者工具（管理員與管理後台設定的開發測試帳號）：一鍵解鎖全部地圖，方便測試各區 ---------- */
 const isAdmin = () => !!(window.SlimeCloud && SlimeCloud.user && SlimeCloud.user.admin);
 // 管理員控制台：資金、經驗、時間、傳送、解鎖、補給（只改自己的存檔；按鈕在筆記本的「管理員」分頁，components/stations/Admin.tsx）
-const ADM_TP = { base: ['中央平地', 0, 16], coast: ['海岸', 100, 0], volcano: ['火山', 0, -96], snow: ['雪原', -100, 0], city: ['大城市', null, null] };
+const ADM_TP = { sky: ['雲港（空島）', null, null], base: ['中央平地', 0, 16], coast: ['海岸', 100, 0], volcano: ['火山', 0, -96], snow: ['雪原', -100, 0], city: ['大城市', null, null] };
 function admTeleport(k) {
   const d = ADM_TP[k]; if (!d) return; let x, z;
+  if (k === 'sky') { const o = SK_DATA.ISLE.port; P.x = o.x; P.z = o.z + 3; P.y = G(P.x, P.z, 999); P.camY = P.y; P.vy = P.vx = P.vz = 0; W.camAway = false; if (!S.sky.arr) S.sky.arr = 1; save(); closeGui(); return toast('已傳送到雲港'); }
   if (k === 'city') { x = CITY.x + 3; z = CITY.z + 9; }
   else if (k === 'base') { x = d[1]; z = d[2]; }
   else { const [bx, bz] = kk([d[1], d[2]]); x = bx; z = bz; for (let i = 0; i < 60; i++) { const tx = bx + rnd(-14, 14), tz = bz + rnd(-14, 14); if (slimeGround(tx, tz, k)) { x = tx; z = tz; break; } } }
@@ -7089,7 +7095,9 @@ const OWN = {
   decor: { name: '裝飾桌', cost: 350, shop: 'gear', desc: '在捏捏上擺放裝飾零件：每個零件讓售價 +7%～10%，最多 6 個。' },
   live: { name: '直播設備組', cost: 600, shop: 'gear', desc: '補光環燈、攝影機與舞台。可以開直播販售捏捏。' },
   coat: { name: '保暖衣', cost: 900, shop: 'arms', desc: '厚實的防寒外套。**有了它就能前往雪原**（不需要解謎），沒有保暖衣會被刺骨的寒氣擋住。雪原每次只能待 10 分鐘，凍僵了要來城市的醫院看醫生（診療費 ¥20）。' },
-  sword: { name: '長劍', cost: 1200, shop: 'arms', desc: '一把保養良好的長劍。目前只供收藏，之後會派上用場。' },
+  sword: { name: '長劍', cost: 1200, shop: 'arms', desc: '掛在牆上很好看。之後或許有用。' },
+  bow: { name: '雲杉獵弓', cost: 1000, shop: 'arms', desc: '輕巧的獵弓。拉得越滿，箭飛得越遠、越準。（R 拿出／收起，按住左鍵拉弓、放開放箭）' },
+  umb: { name: '雲朵傘', cost: 600, shop: 'cloud', desc: '在空中按住跳躍打開，慢慢往下飄、可以控制方向。' },
 };
 const ARMS_LV = 6, armsOpen = () => xpLevel(S.xp) >= ARMS_LV; // 1 起算的 Lv 6＝300 經驗：和等級統一前（HUD 0 起算的 Lv 5）同一個門檻，舊存檔該開的店照樣開
 const SHOP_UPS = { mach: ['slicer', 'coater', 'dryer'], gear: ['gear'], mall: ['cap', 'shelf', 'boots', 'net', 'farm'], arms: [] };
@@ -9478,13 +9486,14 @@ function rideFly(dt) {
   if (hd > .05) F.yw = lerpAng(F.yw, Math.atan2(-hx, -hz), kd); F.pc += (clamp(-.16 + .4 * Math.atan2(RV2.y - cam.position.y, Math.max(hd, .3)), -.55, .15) - F.pc) * kd;
   RQ.setFromEuler(RE.set(F.pc, F.yw, 0, 'YXZ')); cam.quaternion.copy(F.q0).slerp(F.q1, smooth(.15, .95, tau)).slerp(RQ, F.wc * smooth(0, .3, tau) * (1 - smooth(.6, 1, tau)));
   RV2.set(0, 0, -1).applyQuaternion(cam.quaternion); P.x = cam.position.x; P.z = cam.position.z; P.y = cam.position.y - P.eye; P.camY = P.y; P.yaw = R.lastYaw = Math.atan2(-RV2.x, -RV2.z); P.pitch = Math.asin(clamp(RV2.y, -1, 1)); P.vx = P.vz = P.vy = 0; P.ground = true;
+  skyRideFollow();
 }
 // 落地：城市接著上車（鏡頭已經在右門外、看著後座，門開著）；月光谷就站在中央平地，操作交還
 function rideLand() {
   const R = RIDE, F = R.fly, rm = RM(); W.cam.position.copy(F.E); W.cam.quaternion.copy(F.q1);
   if (R.cab) { R.ph = 'board'; R.t = 0; R.ei = 0; R.fly = null; R.evs = rideBoardSetup(R.cab, 1, rm); return; }
   R.on = false; R.ph = ''; R.fly = null; document.body.classList.remove('riding'); document.body.classList.add('ride-done'); setTimeout(() => document.body.classList.remove('ride-done'), 450); rideUI(false);
-  P.x = F.E.x; P.z = F.E.z; P.y = G(P.x, P.z); P.camY = P.y; P.eye = 1.62; P.vx = P.vz = P.vy = 0; P.yaw = F.yaw1; P.pitch = F.pitch1; P.roll = 0; P.dip = P.dipV = 0; P.ground = true; W.camAway = true; CV.scanNow = 1;
+  P.x = F.E.x; P.z = F.E.z; P.y = G(P.x, P.z, F.E.y - 1.62 + .3); P.camY = P.y; P.eye = 1.62; P.vx = P.vz = P.vy = 0; P.yaw = F.yaw1; P.pitch = F.pitch1; P.roll = 0; P.dip = P.dipV = 0; P.ground = true; W.camAway = true; CV.scanNow = 1;
   KEYS.clear(); R.hk.clear(); IN.hold = IN.holdE = false; save(); R.tq.splice(0).forEach((m, i) => setTimeout(() => toast(m), 500 + i * 600)); ridePend();
 }
 // 月光谷的「回到中央平地」：筆記本放下的同時往上飛、飛回中央平地，落地時面向北（工坊）。山洞裡、減少動態、已經在旁邊：照舊（homeStamp）
@@ -10399,9 +10408,10 @@ function envStep(dt) {
   W.sun.target.position.copy(shC); W.sun.position.copy(shC).addScaledVector(SUN_D, 66);
   // 換區：在洞裡、滑翔途中、計程車還沒鑽出目的地的洞口（RIDE.out）都不換——出洞、落地、出隧道那一格才換，音樂、環境音、環境粒子和地名字卡同一格切換
   // （計程車在隧道深處就換到另一根管子了，人已經在另一頭；那時換的話配樂會比字卡早 1 秒換掉）
-  const zid = CV.c || (RIDE.on && (RIDE.ph === 'fly' || (RIDE.ph === 'drive' && !RIDE.out))) ? W.zoneNow : inCity() ? 'city' : domBiome(P.x, P.z); if (zid !== W.zoneNow) { const prev = W.zoneNow; W.zoneNow = zid; if (prev) zoneArrive(); if (S.zones.includes(zid)) (S.seenZone = S.seenZone || {})[zid] = true; }
+  const zid = CV.c || skyOn() || (RIDE.on && RIDE.dir === 'balloon') || (RIDE.on && (RIDE.ph === 'fly' || (RIDE.ph === 'drive' && !RIDE.out))) ? W.zoneNow : inCity() ? 'city' : domBiome(P.x, P.z); if (zid !== W.zoneNow) { const prev = W.zoneNow; W.zoneNow = zid; if (prev) zoneArrive(); if (S.zones.includes(zid)) (S.seenZone = S.seenZone || {})[zid] = true; }
   zcStep();
   caveEnv(dt);
+  skyEnvHook(dt); // 空中：只畫空島的圖層、天色（sky.js）
 }
 // 距離剔除：超出霧距的道具區塊不繪製（大城市時整片山谷都不畫）
 const LOD_D = LOW ? 30 : 50, SHADOW_D = 52; // 50m 涵蓋整個陰影範圍（含視線前方偏移），遠角的樹也有陰影
