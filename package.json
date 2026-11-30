@@ -11,7 +11,7 @@
     "start": "SERVE_STATIC=1 node --env-file-if-exists=.env --disable-warning=ExperimentalWarning server/server.js",
     "typecheck": "tsc --noEmit",
     "test": "node --disable-warning=ExperimentalWarning server/server.test.mjs",
-    "test:sky": "node --test scripts/"
+    "test:sky": "node --test 'scripts/*.test.mjs'"
   },
   "dependencies": {
     "next": "16.4.6",
