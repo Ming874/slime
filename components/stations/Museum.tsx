@@ -1,8 +1,26 @@
 'use client';
-/* 展示場：四座展台，作品在聚光燈下輕輕浮動，底下有黃銅名牌；參觀朋友：房間裡其他玩家的展示場。 */
-import { G, pct, prodName } from './game';
+/* 展示場：四座展台，作品在聚光燈下輕輕浮動，底下有黃銅名牌；參觀朋友：房間裡其他玩家的展示場。
+   Exhibit（一座展台上的作品）也給空島博物館的展台介面用（IslePages.tsx 的 IsleMus：銅牌換成三行「名字・切法／酥脆／製作日期」）。 */
+import { G, pct, prodName, type Product } from './game';
 import { SlimeArt } from './Art';
 import { Empty, GradeStamp, ProdTile } from './Items';
+
+// 一座展台上的作品：聚光燈、浮著的捏捏、台座、黃銅名牌、等級章。act＝點下去做什麼（地面展示場＝收回）；沒有 act 就只是看（不是按鈕）
+export function Exhibit({ p, act, lines, label }: { p: Product; act?: string; lines?: string[]; label?: string }) {
+  const g = G(), sp = g.SP[p.sp], cut = p.cut ? g.CUTS[p.cut] : null;
+  if (!sp) return null;
+  const l = lines || [`${prodName(g, p)}${cut ? `・${cut.n}` : ''}`, `酥脆 ${pct(g.effCrisp(p))}${p.deco.length ? `・裝飾 ${p.deco.length}` : ''}`, `估價 ${g.fmt(g.priceOf(p, 'live'))}`];
+  const body = (
+    <>
+      <span className="rx-spot" />
+      <span className="rx-float"><SlimeArt kind="prod" color={sp.color} color2={sp.color2} cut={p.cut} size={74} /></span>
+      <span className="rx-stand" />
+      <span className="rx-plaque">{label && <small>{label}</small>}<b>{l[0]}</b>{l.slice(1).map((t, i) => <small key={i}>{t}</small>)}</span>
+      <GradeStamp p={p} />
+    </>
+  );
+  return act ? <button type="button" className="rx-exhibit" data-act={act} data-id={p.id} title="點一下收回">{body}</button> : <div className="rx-exhibit">{body}</div>;
+}
 
 export function Museum() {
   const g = G(), S = g.S, fpm = S.show.reduce((a, p) => a + g.effCrisp(p), 0) * 0.004 * 60;
@@ -16,16 +34,7 @@ export function Museum() {
         {[0, 1, 2, 3].map((i) => {
           const p = S.show[i];
           if (!p) return <div key={i} className="rx-exhibit empty"><span className="rx-stand" /><span className="rx-plaque">展台 {i + 1}・空著</span></div>;
-          const sp = g.SP[p.sp], cut = p.cut ? g.CUTS[p.cut] : null;
-          return (
-            <button key={p.id} type="button" className="rx-exhibit" data-act="unshow" data-id={p.id} title="點一下收回">
-              <span className="rx-spot" />
-              <span className="rx-float"><SlimeArt kind="prod" color={sp.color} color2={sp.color2} cut={p.cut} size={74} /></span>
-              <span className="rx-stand" />
-              <span className="rx-plaque"><b>{prodName(g, p)}{cut ? `・${cut.n}` : ''}</b><small>酥脆 {pct(g.effCrisp(p))}{p.deco.length ? `・裝飾 ${p.deco.length}` : ''}</small><small>估價 {g.fmt(g.priceOf(p, 'live'))}</small></span>
-              <GradeStamp p={p} />
-            </button>
-          );
+          return <Exhibit key={p.id} p={p} act="unshow" />;
         })}
       </div>
       <h3>從背包放上展示台 <small>{S.show.length}/4</small></h3>

@@ -4,9 +4,12 @@
      conflict／cflKeep／cflLoad 雲端存檔衝突（另一台裝置有較新的進度：留哪一份？）。
    TitleNote：主選單沒有筆記本，同樣的頁寫在一張貼在選單欄上的紙（Title.tsx 依 g.title.pg 換成這裡）——help、saves 選存檔、del／new／full／fullDel 確認頁、雲端存檔衝突。
    確認頁＝紙上打勾（危險的事才要）＋蓋章。按鈕帶 data-act（cfTick、cfStamp、nbPage、tPage）由 game.js 處理；
-   蓋章之後等印章動畫跑完才真的去做、翻到這頁的前 0.6 秒（打勾後 0.4 秒）蓋章不算，都在 game.js 的 cfStamp。樣式在 app/menus.css 的最後一段。 */
+   蓋章之後等印章動畫跑完才真的去做、翻到這頁的前 0.6 秒（打勾後 0.4 秒）蓋章不算，都在 game.js 的 cfStamp。樣式在 app/menus.css 的最後一段。
+   第 5 堂空島（ui.md 10.3）：手繪鍵位圖多一組「空島」（雲朵傘、弓），**有那件裝備才出現**（沒去過空島的人看不到，不劇透）；
+   說明文字由 sky-move.js／sky-bow.js 的 ui.help 給（IslePages.tsx 的 isleHelp；模組還沒給時用 ui.md 的預設）。觸控版的手機圖多一顆弓鍵（跳躍鍵左邊）。 */
 import type { ReactNode } from 'react';
 import { G } from './game';
+import { HelpKeys, isleHelp, isleTouchRows } from './IslePages';
 
 /* ---------- 打勾＋蓋章（工作電腦的事業合約 Branch.tsx 也用） ---------- */
 export function Tick({ children }: { children: ReactNode }) {
@@ -60,8 +63,9 @@ function Mouse() {
   );
 }
 function KeyboardMap() {
+  const sky = isleHelp().rows;
   return (
-    <div className="km-grid">
+    <div className={`km-grid${sky.length ? ' k4' : ''}`}>
       <section className="km-g">
         <h4 className="km-h">走路</h4>
         <div className="km-wasd" aria-label="W A S D"><K>W</K><K>A</K><K>S</K><K>D</K></div>
@@ -89,13 +93,20 @@ function KeyboardMap() {
           <li><K w={2.6}>Alt</K><span>暫時放開滑鼠（遊戲不會停）</span></li>
         </ul>
       </section>
+      {sky.length > 0 && (
+        <section className="km-g km-sky">
+          <h4 className="km-h">空島</h4>
+          <ul className="km-l">{sky.map((r, i) => <li key={i}><HelpKeys k={r.k} K={K} /><span>{r.t}</span></li>)}</ul>
+        </section>
+      )}
     </div>
   );
 }
 // 觸控：橫拿的手機，畫上搖桿、滑動與右下的按鈕（位置和 HUD 一樣），旁邊用號碼對照
 function TouchMap() {
   const n = (x: number, y: number, i: number) => <g className="km-num"><circle cx={x} cy={y} r="8" /><text x={x} y={y + 4}>{i}</text></g>;
-  const rows: [string, string][] = [['左半邊拖曳', '走路'], ['右半邊滑動', '轉頭看；點一下東西也能用'], ['手掌', '捏史萊姆、用工作站（按住連續捏）'], ['箭頭', '跳一下'], ['閃電', '跑'], ['腳印', '躡手躡腳，怕生的史萊姆比較不會發現'], ['右上角', '工坊手帳、這本筆記本']];
+  const base: [string, string][] = [['左半邊拖曳', '走路'], ['右半邊滑動', '轉頭看；點一下東西也能用'], ['手掌', '捏史萊姆、用工作站（按住連續捏）'], ['箭頭', '跳一下'], ['閃電', '跑'], ['腳印', '躡手躡腳，怕生的史萊姆比較不會發現'], ['右上角', '工坊手帳、這本筆記本']];
+  const sky = isleTouchRows(), bow = isleHelp().bow, rows = [...base, ...sky], bi = sky.findIndex(([a]) => a.startsWith('弓')); // 空島的幾行照號碼接在後面（有傘、有弓才有）；bi＝弓鍵那一行（手機圖上的號碼）
   return (
     <div className="km-touch">
       <svg className="km-phone" viewBox="0 0 300 150" aria-hidden="true">
@@ -109,7 +120,9 @@ function TouchMap() {
         <circle cx="258" cy="72" r="10" /><path transform="translate(251.4 65.4) scale(.55)" d="M13 4l-3 7h5l-4 9" />
         <circle cx="222" cy="80" r="10" /><path transform="translate(215.4 73.4) scale(.55)" d="M8 3c-1.7 0-2.5 2-2.5 4.5S6.6 12 8 12s2.3-2 2.3-4.5S9.7 3 8 3zM16 8c-1.6 0-2.4 2-2.4 4.3s.9 4.2 2.4 4.2 2.4-1.9 2.4-4.2S17.6 8 16 8z" />
         <rect x="244" y="22" width="13" height="11" rx="3" /><rect x="261" y="22" width="13" height="11" rx="3" />
+        {bow && <><circle cx="188" cy="108" r="9" /><path transform="translate(188 108) scale(.55)" d="M-5 -9q11 9 0 18M-5 -9v18M-9 0h13" /></>/* 弓鍵：跳躍鍵左邊（ui.md 10.3：和跳躍鍵、號碼 4 的圓心距離 31.6、23.3，不重疊） */}
         {n(30, 66, 1)}{n(168, 36, 2)}{n(278, 126, 3)}{n(200, 128, 4)}{n(278, 56, 5)}{n(202, 66, 6)}{n(234, 40, 7)}
+        {bow && bi >= 0 && n(170, 112, base.length + 1 + bi)}
       </svg>
       <ol className="km-legend">
         {rows.map(([a, b], i) => <li key={i}><b className="km-n">{i + 1}</b><span><em>{a}</em>＝{b}</span></li>)}

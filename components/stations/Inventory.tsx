@@ -1,12 +1,15 @@
 'use client';
 /* 背包（手帳的右頁）：縫線口袋裡的凝膠與捏捏、貼著紙膠帶的說明便條、裝備清單、夾著迴紋針的探索日誌。
-   點格子＝data-act="hb"（game.js 把它放到快捷列並重繪）。 */
+   點格子＝data-act="hb"（game.js 把它放到快捷列並重繪）。
+   第 5 堂空島（ui.md 10.6.3；IslePages.tsx）：裝備多雲朵傘、雲杉獵弓兩行（core:equip：到過雲港或擁有才列）；月光谷四區都開了之後，
+   探索日誌換成「空島」這一步的工程單（和雲港任務板上同一張）；小秘密的區名多「空島」；空島的明信片縮圖用空島的畫。 */
 import type { CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { G, pct, prodName, type InvItem } from './game';
 import { SlimeArt } from './Art';
 import { PaperView } from './Paper';
 import { GradeStamp } from './Items';
+import { IsleCardArt, IsleEquip, IsleLog, skyAvail } from './IslePages';
 
 export default function Inventory() {
   const g = G(), S = g.S, items = g.invItems(), n = Math.max(27, Math.ceil(items.length / 9) * 9);
@@ -123,6 +126,7 @@ function Equip() {
       <ul>
         {row(!!S.own.coat, '保暖衣', '大城市武器店')}
         {row(!!S.own.sword, '長劍', '大城市武器店')}
+        <IsleEquip />
       </ul>
       {ship.length > 0 && (
         <>
@@ -137,7 +141,7 @@ function Equip() {
 }
 
 // 月光谷的小秘密（彩蛋，登記與發現在 game.js 的 regEgg／foundEgg）：找到的寫名字，還沒找到的只給一句提示
-const EGG_ZONE: Record<string, string> = { home: '工坊', forest: '中央平地', plain: '中央平地', coast: '海岸', volcano: '火山', snow: '雪原', cave: '山洞', city: '大城市' };
+const EGG_ZONE: Record<string, string> = { home: '工坊', forest: '中央平地', plain: '中央平地', coast: '海岸', volcano: '火山', snow: '雪原', cave: '山洞', city: '大城市', sky: '空島' };
 function Eggs() {
   const list = G().eggs?.() ?? [];
   if (!list.length) return null;
@@ -181,7 +185,7 @@ function Clips() {
       <div className="rx-clip-row">
         {list.map((c) => (
           <button key={c.i} type="button" className={`rx-clip v-${c.v}${c.gift ? ' gift' : ''}${c.torn ? ' torn' : ''}${c.gn ? ' gn' : ''}${c.isNew ? ' new' : ''}`} data-act="clipOpen" data-k={c.i} style={{ '--r': `${CLIP_R(c.id + c.t)}deg`, ...(c.acc ? { '--acc': c.acc } : {}) } as CSSProperties} aria-label={`重讀：${c.name}`}>
-            <span className="rx-clip-p" aria-hidden="true">{c.v === 'postcard' && g.postcardImg ? <img src={g.postcardImg(c.zone)} alt="" draggable={false} /> : <i />}</span>
+            <span className="rx-clip-p" aria-hidden="true">{c.v === 'postcard' && c.zone === 'sky' ? <IsleCardArt /> : c.v === 'postcard' && g.postcardImg ? <img src={g.postcardImg(c.zone)} alt="" draggable={false} /> : <i />}</span>
             <small>{clipName(c.name)}</small>
             {c.isNew && <em>新</em>}
           </button>
@@ -218,7 +222,7 @@ function Sketches() {
 // 探索日誌：下一個要解開的區域與線索（內容規則在 game.js 的 QUEST）
 function Quest() {
   const g = G(), k = g.nextQuest(), q = g.qState();
-  if (!k) return <div className="rx-quest"><b>探索日誌</b><p>你已經發現了月光谷的所有區域。</p></div>;
+  if (!k) return skyAvail(g) && (g.isleSt || 0) >= 1 ? <IsleLog /> : <div className="rx-quest"><b>探索日誌</b><p>你已經發現了月光谷的所有區域。</p></div>; // 月光谷都找到了：到過雲港之後換成空島這一步的工程單
   const Q = g.QUEST[k], ready = g.questReady(k), made = g.madeIn(Q.from), from = g.ZONES.find((z) => z.id === Q.from)?.name;
   return (
     <div className="rx-quest">

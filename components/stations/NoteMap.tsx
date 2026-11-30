@@ -5,9 +5,13 @@
    - 貼紙的名字寫在預設的那一邊，會碰到別的貼紙、鉛筆圈或地圖邊緣就換一邊；
    - 地名（map.js 的 NM_REGIONS）每區有幾個位置，照順序挑第一個不碰到貼紙、名字、星星、「往大城市」、標題與別的地名的，全部都碰到就不寫（字不被擋、不被裁）；
    - 鉛筆圈（朝向的小箭頭畫在圈裡）蓋到地標貼紙時（例如剛出生在工坊門口）改成圈住那張貼紙，箭頭貼在圈外，名字往外讓開。
-   小秘密的星星沒有字：滑過或點一下才在旁邊寫出名字（手機也點得到）。翻到這一頁（NMAP.seq 換號）時鉛筆圈重畫一次，窄螢幕把自己的位置捲進畫面。 */
+   小秘密的星星沒有字：滑過或點一下才在旁邊寫出名字（手機也點得到）。翻到這一頁（NMAP.seq 換號）時鉛筆圈重畫一次，窄螢幕把自己的位置捲進畫面。
+   第 5 堂空島（ui.md 10.2）：這一頁多一面「空島」（IslePages.tsx 的 skyMapView／skyMapDraw，同一套排版 MapSheet）。到過雲港（或人在空島上）之後，
+   地圖上緣多兩張索引貼「月光谷｜空島」，點一下翻到另一面（筆記本的翻頁動畫）；人在空島上翻到這一頁（M）直接是空島那一面。
+   看不到空島的玩家（ISLE_LIVE 還沒開、沒去過）這一頁和以前一模一樣。 */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { G, type MapView } from './game';
+import { KeyBridge, KeyBroken, KeyDraft, SKY_ART, isleData, skyAvail, skyMapDraw, skyMapView, type IsleMapData, type SkyView } from './IslePages';
 
 // 地標貼紙的小圖（24×24，一面一個顏色）：工坊、森林巨樹、燈塔、火山口、冰晶塔
 const ART: Record<string, ReactNode> = {
@@ -19,7 +23,7 @@ const ART: Record<string, ReactNode> = {
 };
 const STAR = 'M10 1.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L10 14.9l-5.2 2.7 1-5.8L1.6 7.7l5.8-.8z';
 // 星星的顏色：各區的主色，但比地上的淡彩深、彩度高（淡藍的雪地上用薰衣草紫、沙灘與小湖上用深一點的海藍，綠地上用深綠），白邊之外也一眼看得到
-const ZC: Record<string, string> = { forest: '#3f9f58', plain: '#3f9f58', coast: '#2b7fd4', volcano: '#e8743b', snow: '#7c6fe6' };
+const ZC: Record<string, string> = { forest: '#3f9f58', plain: '#3f9f58', coast: '#2b7fd4', volcano: '#e8743b', snow: '#7c6fe6', sky: '#8b5cf6' }; // sky：空島的小秘密（雲海的淡紫上用深紫）
 // 每張貼紙固定歪一點（同一張每次都一樣）
 const tilt = (id: string, a = 9) => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) | 0; return ((h % 1000) / 1000) * a; };
 const cl = (a: number, v: number, b: number) => Math.min(b, Math.max(a, v));
@@ -44,19 +48,19 @@ type Side = 'r' | 'l' | 'b' | 't';
 const SIDES: Side[] = ['r', 'l', 'b', 't'];
 
 // 排版：所有位置都換成 px（地圖左上角是 0,0）
-function layout(v: MapView, W: number) {
+function layout(v: MapView, W: number, title = '月光谷', gateT = '往大城市') {
   const z = sizes(W), H = (W * v.h) / v.w, px = (p: { x: number; y: number }) => [(p.x / 100) * W, (p.y / 100) * H] as const;
   const inside = (b: Box, m = 2) => b.l >= m && b.t >= m && b.r <= W - m && b.b <= H - m;
   // 固定不動的：標題、北、往大城市（箭頭與字；字寫在箭頭左邊，右邊留給南山）
   const fixed: Box[] = [
-    { l: W * 0.02, t: H * 0.025, r: W * 0.02 + 3 * z.ft * 1.32, b: H * 0.025 + z.ft },
+    { l: W * 0.02, t: H * 0.025, r: W * 0.02 + title.length * z.ft * 1.32, b: H * 0.025 + z.ft },
     { l: W * 0.98 - Math.max(z.fN, W * 0.02), t: H * 0.02, r: W * 0.98, b: H * 0.02 + W * 0.02 * 1.375 + 1 + z.fN },
   ];
   let gate = null as null | { x: number; y: number; tx: number; ty: number };
   if (v.gate) {
     const [x, y] = px(v.gate), tx = x - z.ga * 0.45, ty = y + z.ga * 0.8;
     gate = { x, y, tx, ty };
-    fixed.push({ l: x - z.ga / 2, t: y, r: x + z.ga / 2, b: y + z.ga * 2.2 }, { l: tx - 4 * z.fn, t: ty, r: tx, b: ty + z.fn });
+    fixed.push({ l: x - z.ga / 2, t: y, r: x + z.ga / 2, b: y + z.ga * 2.2 }, { l: tx - gateT.length * z.fn, t: ty, r: tx, b: ty + z.fn });
   }
   const st = v.stickers.map((s) => { const [x, y] = px(s); return { ...s, px: x, py: y, disk: around(x, y, z.st + 4, z.st + 4) }; });
   // 鉛筆圈：蓋到某張貼紙的話，改成圈住那張貼紙（圈的半徑比貼紙大一點），箭頭貼在圈外
@@ -113,32 +117,35 @@ function Me({ R, A, rot, city, out }: { R: number; A: number; rot: number; city:
   );
 }
 
-export default function NoteMap() {
-  const g = G(), v = g.mapView?.(), cv = useRef<HTMLCanvasElement>(null), box = useRef<HTMLDivElement>(null), me = useRef<HTMLSpanElement>(null), seq = v?.seq ?? 0;
+// 一面手繪地圖（月光谷或空島）：畫布（draw）＋疊在上面的 DOM（layout 排好的貼紙、地名、鉛筆圈、星星）＋右邊的圖例（side）
+type SheetProps = { v: MapView; draw: (c: HTMLCanvasElement) => void; title: string; gateT: string; aria: string; art: Record<string, ReactNode>; head?: ReactNode;
+  where: (at: string | null) => string; side: (where: string) => ReactNode; cls?: string };
+function MapSheet({ v, draw, title, gateT, aria, art, head, where: whereOf, side, cls }: SheetProps) {
+  const cv = useRef<HTMLCanvasElement>(null), box = useRef<HTMLDivElement>(null), me = useRef<HTMLSpanElement>(null), seq = v.seq;
   const [W, setW] = useState(0);
   // 地圖的寬度：第一次畫之前量一次（不會先閃一下排錯的版面），之後跟著畫面大小
   useLayoutEffect(() => {
     const el = box.current; if (!el) return; const f = () => setW(el.clientWidth); f();
     const ro = new ResizeObserver(f); ro.observe(el); return () => ro.disconnect();
-  }, [!!v]);
-  useEffect(() => { if (cv.current) g.mapDraw?.(cv.current); });
+  }, []);
+  useEffect(() => { if (cv.current) draw(cv.current); });
   // 翻到這一頁：窄螢幕（地圖比頁面高）把自己的位置捲進畫面；showSec 畫完會把頁面捲回最上面，所以等下一格再捲
   useEffect(() => { const id = requestAnimationFrame(() => me.current?.scrollIntoView({ block: 'center', inline: 'nearest' })); return () => cancelAnimationFrame(id); }, [seq, W > 0]);
-  if (!v) return null;
-  const L = W > 0 ? layout(v, W) : null, z = L?.z;
+  const L = W > 0 ? layout(v, W, title, gateT) : null, z = L?.z;
   const at = L?.me?.at ? L.st.find((s) => s.id === L.me!.at) : null;
-  const where = v.city ? '我在大城市' : v.cave ? '我在山洞裡' : at ? `我在${at.name}旁邊` : '我在這裡';
+  const where = whereOf(at ? at.name : null);
   const vars = z && ({ '--st': `${z.st}px`, '--fn': `${z.fn}px`, '--fl': `${z.fl}px`, '--fe': `${z.fe}px`, '--ft': `${z.ft}px`, '--fN': `${z.fN}px`, '--ga': `${z.ga}px` } as CSSProperties);
   return (
-    <div className="nm">
+    <div className={`nm${cls ? ' ' + cls : ''}`}>
+      {head}
       <div ref={box} className="nm-map" style={{ aspectRatio: `${v.w} / ${v.h}`, ...vars }}>
-        <canvas ref={cv} width={v.cw} height={v.ch} role="img" aria-label={`月光谷的手繪地圖：走過 ${v.pct}%`} />
+        <canvas ref={cv} width={v.cw} height={v.ch} role="img" aria-label={aria} />
         {L && z && <>
-          <b className="nm-title" aria-hidden="true">月光谷</b>
+          <b className="nm-title" aria-hidden="true">{title}</b>
           <span className="nm-north" aria-hidden="true"><svg viewBox="0 0 16 22"><path d="M8 20V3M3 8l5-5.5L13 8" /></svg>北</span>
           {L.gate && (
             <span className="nm-gate" style={{ left: L.gate.x, top: L.gate.y }} aria-hidden="true">
-              <svg viewBox="0 0 20 44"><path d="M10 2c-1 9 1 19 0 34M4 29l6 8 6-8" /></svg><b style={{ right: L.gate.x - L.gate.tx, top: L.gate.ty - L.gate.y }}>往大城市</b>
+              <svg viewBox="0 0 20 44"><path d="M10 2c-1 9 1 19 0 34M4 29l6 8 6-8" /></svg><b style={{ right: L.gate.x - L.gate.tx, top: L.gate.ty - L.gate.y }}>{gateT}</b>
             </span>
           )}
           {L.eggs.map((e) => (
@@ -153,7 +160,7 @@ export default function NoteMap() {
               : n.side === 'b' ? { top: o - 1, left: 0, transform: 'translateX(-50%)' } : { bottom: o - 1, left: 0, transform: 'translateX(-50%)' };
             return (
               <span key={s.id} className="nm-st" style={{ left: s.px, top: s.py, '--r': `${tilt(s.id) - 4.5}deg` } as CSSProperties} title={s.name}>
-                <svg viewBox="0 0 24 24" aria-hidden="true">{ART[s.kind]}</svg><b style={nb}>{s.name}</b>
+                <svg viewBox="0 0 24 24" aria-hidden="true">{art[s.kind]}</svg><b style={nb}>{s.name}</b>
               </span>
             );
           })}
@@ -164,19 +171,81 @@ export default function NoteMap() {
           )}
         </>}
       </div>
-      <aside className="nm-side">
-        <h3 className="nb-h">我的地圖</h3>
-        <p className="nm-pct">走過 <b>{v.pct}%</b> <span>的月光谷</span></p>
-        <ul className="nm-key">
-          <li><svg className="k k-me" viewBox="-20 -20 40 40" aria-hidden="true"><circle r="10" /><path d="M0-6.2L4.4 4.6 0 2-4.4 4.6z" /></svg>{where}</li>
-          <li><i className="k k-path" aria-hidden="true" />小徑</li>
-          <li><i className="k k-cave" aria-hidden="true" />走過的山洞</li>
-          <li><svg className="k k-st" viewBox="0 0 24 24" aria-hidden="true">{ART.home}</svg>地標 {v.lmN}/{v.lmT}</li>
-          <li><svg className="k k-egg" viewBox="0 0 20 20" aria-hidden="true"><path d={STAR} fill="#fbbf24" /></svg>小秘密 {v.eggN}/{v.eggT}</li>
-        </ul>
-        <p className="nm-tip">空白的地方還沒去過，走過就會畫上去。</p>
-        {!v.touch && <p className="nm-tip"><kbd>M</kbd> 隨時翻到這一頁</p>}
-      </aside>
+      <aside className="nm-side">{side(where)}</aside>
     </div>
   );
+}
+const KeyMe = () => <svg className="k k-me" viewBox="-20 -20 40 40" aria-hidden="true"><circle r="10" /><path d="M0-6.2L4.4 4.6 0 2-4.4 4.6z" /></svg>;
+
+// 月光谷那一面（和以前一樣；人在空島上時不畫鉛筆圈，圖例寫「我在空島上」）
+function ValleySheet({ v, head }: { v: MapView; head?: ReactNode }) {
+  const g = G(), up = !!g.isle, vv = up ? { ...v, me: null } : v;
+  return (
+    <MapSheet v={vv} draw={(c) => g.mapDraw?.(c)} title="月光谷" gateT="往大城市" aria={`月光谷的手繪地圖：走過 ${v.pct}%`} art={ART} head={head}
+      where={(at) => up ? '我在空島上' : v.city ? '我在大城市' : v.cave ? '我在山洞裡' : at ? `我在${at}旁邊` : '我在這裡'}
+      side={(where) => (
+        <>
+          <h3 className="nb-h">我的地圖</h3>
+          <p className="nm-pct">走過 <b>{v.pct}%</b> <span>的月光谷</span></p>
+          <ul className="nm-key">
+            <li><KeyMe />{where}</li>
+            <li><i className="k k-path" aria-hidden="true" />小徑</li>
+            <li><i className="k k-cave" aria-hidden="true" />走過的山洞</li>
+            <li><svg className="k k-st" viewBox="0 0 24 24" aria-hidden="true">{ART.home}</svg>地標 {v.lmN}/{v.lmT}</li>
+            <li><svg className="k k-egg" viewBox="0 0 20 20" aria-hidden="true"><path d={STAR} fill="#fbbf24" /></svg>小秘密 {v.eggN}/{v.eggT}</li>
+          </ul>
+          <p className="nm-tip">空白的地方還沒去過，走過就會畫上去。</p>
+          {!v.touch && <p className="nm-tip"><kbd>M</kbd> 隨時翻到這一頁</p>}
+        </>
+      )} />
+  );
+}
+// 空島那一面（ui.md 10.2）：資料 core:map（A0）；畫法在 IslePages.tsx
+function SkySheet({ seq, head }: { seq: number; head?: ReactNode }) {
+  const g = G(), d = isleData<IsleMapData>('core:map'), st = g.isleSt || 0;
+  if (!d || !Array.isArray(d.isles) || !Array.isArray(d.bridges)) return <div className="nm isle">{head}<p className="nm-tip">空島的地圖還在畫。</p></div>;
+  const riding = !!g.riding && g.rideDir === 'isle', v: SkyView = skyMapView(d, { seq, st, touch: !!g.TOUCH, riding });
+  return (
+    <MapSheet v={v} draw={(c) => skyMapDraw(c, d, st)} title="空島" gateT="往下・工坊" aria={`空島的手繪地圖：走過 ${v.pct}%`} art={SKY_ART} head={head} cls="isle"
+      where={(at) => v.riding ? '我在熱氣球上' : !v.on ? '我在地面上' : at ? `我在${at}旁邊` : '我在這裡'}
+      side={(where) => (
+        <>
+          <h3 className="nb-h">我的地圖</h3>
+          <p className="nm-pct">走過 <b>{v.pct}%</b> <span>的空島</span></p>
+          <ul className="nm-key">
+            <li><KeyMe />{where}</li>
+            <li><KeyBridge />修好的雲橋</li>
+            <li><KeyBroken />還沒修好的雲橋</li>
+            {v.drafts && <li><KeyDraft />上升氣流</li>}
+            <li><svg className="k k-st" viewBox="0 0 24 24" aria-hidden="true">{SKY_ART.port}</svg>島 {v.lmN}/{v.lmT}</li>
+            {v.eggT > 0 && <li><svg className="k k-egg" viewBox="0 0 20 20" aria-hidden="true"><path d={STAR} fill={ZC.sky} /></svg>小秘密 {v.eggN}/{v.eggT}</li>}
+          </ul>
+          <p className="nm-tip">空白的地方還沒去過，走過就會畫上去。</p>
+          {!v.touch && <p className="nm-tip"><kbd>M</kbd> 隨時翻到這一頁</p>}
+        </>
+      )} />
+  );
+}
+
+// 筆記本的「地圖」頁：月光谷或空島那一面。翻到這一頁（seq 換號）時，人在空島上就是空島那一面，否則月光谷；之後點索引貼換面
+type Face = 'valley' | 'isle';
+export default function NoteMap() {
+  const g = G(), v = g.mapView?.(), seq = v?.seq ?? 0, sky = !!v && skyAvail(g);
+  const [st, setSt] = useState<{ seq: number; f: Face }>({ seq: -1, f: 'valley' });
+  const face: Face = !sky ? 'valley' : st.seq === seq ? st.f : g.isle ? 'isle' : 'valley';
+  if (st.seq !== seq) setSt({ seq, f: face }); // 每翻到這一頁一次就重新決定（React：依上一次畫的資料更新狀態）
+  if (!v) return null;
+  const turn = (f: Face) => { if (f === face) return; setSt({ seq, f }); dispatchEvent(new CustomEvent('slime:tab', { detail: { kind: 'pause', tab: 'map', flip: true } })); }; // 筆記本的翻頁動畫（StationLayer 的 .st-flip）
+  const head = sky ? (
+    <div className="nm-pages" role="tablist" aria-label="地圖">
+      <button type="button" role="tab" aria-selected={face === 'valley'} className={face === 'valley' ? 'on' : ''} onClick={() => turn('valley')}>月光谷</button>
+      <button type="button" role="tab" aria-selected={face === 'isle'} className={`isle${face === 'isle' ? ' on' : ''}`} onClick={() => turn('isle')}>空島</button>
+    </div>
+  ) : undefined;
+  return face === 'isle' ? <SkySheet key="isle" seq={seq} head={head} /> : <ValleySheet key="valley" v={v} head={head} />;
+}
+// 給以後的獨立分頁用（GUIS.pause 的 tabs 加 'isle' 時，Panels.tsx 登記成 isle）：直接是空島那一面
+export function NoteIsle() {
+  const v = G().mapView?.();
+  return <SkySheet seq={v?.seq ?? 0} />;
 }

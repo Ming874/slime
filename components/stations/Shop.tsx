@@ -1,7 +1,8 @@
 'use client';
 /* 工作電腦的網購（電腦的「網購」分頁）：每樣商品一張卡片，有插圖、價格吊牌、等級刻度，買過或滿級會蓋章。
    購買按鈕帶 data-act（buyOwn／buyUp／buyPack），由 game.js 扣錢、加設備。
-   大城市的四間店不再用型錄：走進店裡拿起來看、到櫃台結帳（game.js 的 WARE）；保暖衣、長劍只在武器店買得到，所以這裡只列機器、設備、升級與零件包。 */
+   大城市的四間店不再用型錄：走進店裡拿起來看、到櫃台結帳（game.js 的 WARE）；保暖衣、長劍只在武器店買得到，所以這裡只列機器、設備、升級與零件包。
+   第 5 堂空島：雲朵零件包（PACKS 的 isle:1）只在雲港的雲朵商店賣，網購不列（slimes.md 5.11）；雲朵傘、雲杉獵弓的 shop 不是 mach／gear，本來就不在這裡。 */
 import { G } from './game';
 import { Pips, ShopArt } from './Art';
 
@@ -34,7 +35,7 @@ export default function Shop() {
   const g = G(), S = g.S;
   const owns = Object.keys(g.OWN).filter((k) => ['mach', 'gear'].includes(g.OWN[k].shop));
   const ups = [...g.SHOP_UPS.mach, ...g.SHOP_UPS.gear, ...g.SHOP_UPS.mall];
-  const packs = Object.keys(g.PACKS);
+  const packs = Object.keys(g.PACKS).filter((k) => !(g.PACKS[k] as { isle?: number }).isle);
   const buy = '立即購買';
 
   return (

@@ -3,9 +3,15 @@
    3D 只畫底色與裝飾，字在 2D 接手後才用墨水一行一行寫出來（.ink：#gui.shown 之後才跑動畫）；讀過或減少動態時直接寫好（.now）。
    PaperView 也用在手作台的便條（Bench.tsx）、手機印出來的收據（Live.tsx）與手帳的剪貼區（Inventory.tsx）。
    奶奶的筆記（gn）是便條的一種：筆記本撕下來的一頁，右上頁碼、左下一個小塗鴉（和字一起用墨水畫出來），找到時蓋上小秘密的章（stamp）。
-   塗鴉與章排在字下面的同一排（.pp-gn-ft，不用絕對定位）：手機橫拿時字多一行也只是把這一排往下推，章不會蓋到簽名、塗鴉不會壓到字。 */
+   塗鴉與章排在字下面的同一排（.pp-gn-ft，不用絕對定位）：手機橫拿時字多一行也只是把這一排往下推，章不會蓋到簽名、塗鴉不會壓到字。
+   第 5 堂空島（ui.md 10.6.2、10.6.4；IslePages.tsx 的插圖）：空島的明信片（pc_sky，zone 'sky'）正面畫空島的風景、郵票是熱氣球、郵戳寫「空島」；
+   奶奶的藍圖（isle_plan）、放晴的那一天（isle_storm）、月光祭的信（fest）的字下面多一個小塗鴉（和字一起用墨水畫出來，排在字的下一排，不蓋字）。
+   'sky' 不在 ZONES 裡，game.js 的 paperView 給的區名、顏色是空的：這裡補「空島」與淡紫。 */
 import type { CSSProperties, ReactNode } from 'react';
 import { G, type PaperData, type Rcpt, type Scrap } from './game';
+import { IsleCardArt, IsleMark, IslePaperArt } from './IslePages';
+
+const SKY_PAPERS = ['isle_plan', 'isle_storm', 'fest']; // 字下面有空島小塗鴉的紙
 
 export default function Paper() {
   const p = G().paper?.();
@@ -17,7 +23,8 @@ const L = (i: number) => ({ '--i': i }) as CSSProperties;
 // 明信片的短句照逗號（與署名的全形空白）分段、每段不從中間斷：窄的時候在「，」後面換行，不會剩「了。」一兩個字自己一行
 const ph = (t: string) => t.replace(/([，、；　])/g, '$1\u0000').split('\u0000').map((c, i) => <span key={i} className="pp-ph">{c}</span>);
 
-export function PaperView({ p, live, hint }: { p: PaperData; live?: boolean; hint?: number | boolean }) {
+export function PaperView({ p: p0, live, hint }: { p: PaperData; live?: boolean; hint?: number | boolean }) {
+  const p = p0.zone === 'sky' ? { ...p0, zoneName: p0.zoneName || '空島', acc: p0.acc || '#c4b5fd' } : p0; // 空島不在 ZONES：區名、顏色由這裡補
   const ink = live && !p.rev && !p.rm ? ' ink' : ' now';
   const cls = `pp pp-${p.v}${p.gift ? ' pp-gift' : ''}${p.torn ? ' pp-torn' : ''}${p.gn ? ' pp-gn' : ''}${p.id === 'moon' ? ' pp-moonp' : ''}${ink}`;
   const tip = hint ? <div className="pp-hint" style={{ opacity: typeof hint === 'number' ? hint : 1 }}>{p.touch ? '點一下收進手帳' : `E 收進手帳${p.v === 'postcard' ? '・空白鍵翻面' : ''}`}</div> : null; // 走開也會收起來：一走就看得到，不寫（前 10 分鐘的文字預算 11.1）
@@ -26,11 +33,12 @@ export function PaperView({ p, live, hint }: { p: PaperData; live?: boolean; hin
     body = (
       <>
         <i className="pp-seal" aria-hidden="true" />
-        <div className="pp-date">{p.day} 月光谷</div>
+        <div className="pp-date">{p.day} {p.zone === 'sky' ? '空島' : '月光谷'}</div>
         <div className="pp-txt">
           {p.head && <p className="pp-l pp-head" style={L(0)}>{p.head}</p>}
           {p.b.map((t, i) => <p key={i} className="pp-l" style={L(i + 1)}>{t}</p>)}
           {p.sig && <p className="pp-l pp-sig" style={L(p.b.length + 1)}>{p.sig}</p>}
+          {SKY_PAPERS.includes(p.id) && <div className="pp-doodle pp-l isle-pp" style={L(p.b.length + 2)} aria-hidden="true"><IslePaperArt id={p.id} /></div>}
         </div>
         <Clover />
       </>
@@ -46,6 +54,7 @@ export function PaperView({ p, live, hint }: { p: PaperData; live?: boolean; hin
         </div>
         {p.gift && <div className="pp-doodle pp-l" style={L(p.b.length + 1)} aria-hidden="true"><Slicer /><span>北邊的產線 ↑</span></div>}
         {p.id === 'moon' && <><PressedPetal /><div className="pp-doodle pp-moonart pp-l" style={L(p.b.length + 1)} aria-hidden="true"><MoonNight /></div></>}
+        {SKY_PAPERS.includes(p.id) && <div className="pp-doodle pp-l isle-pp" style={L(p.b.length + 1)} aria-hidden="true"><IslePaperArt id={p.id} /></div>}
         {p.gn ? (
           <div className="pp-gn-ft">
             {p.dd ? <div className="pp-doodle pp-l" style={L(p.b.length + 1)} aria-hidden="true"><Doodle k={p.dd} /></div> : <i />}
@@ -55,7 +64,7 @@ export function PaperView({ p, live, hint }: { p: PaperData; live?: boolean; hin
       </>
     );
   } else if (p.v === 'postcard') {
-    const img = G().postcardImg?.(p.zone) || '';
+    const sky = p.zone === 'sky', img = sky ? '' : G().postcardImg?.(p.zone) || ''; // 空島：game.js 的 postcardArt 不認得 'sky'，正面改畫 SVG
     body = (
       <>
         <div className={`pp-card${p.flip ? ' flip' : ''}`}>
@@ -65,12 +74,13 @@ export function PaperView({ p, live, hint }: { p: PaperData; live?: boolean; hin
               {p.sig && <p className="pp-l pp-sig" style={L(p.b.length)}>{ph(p.sig)}</p>}
             </div>
             <div className="pp-stamp" style={{ '--acc': p.acc } as CSSProperties} aria-hidden="true"><Mark z={p.zone} /><small>{p.zoneName}</small></div>
-            <div className="pp-pmark" aria-hidden="true"><b>月光谷</b><span>{p.day.replace('/', '.')}</span></div>
+            <div className="pp-pmark" aria-hidden="true"><b>{sky ? '空島' : '月光谷'}</b><span>{p.day.replace('/', '.')}</span></div>
             <div className="pp-addr" aria-label={`寄給 ${p.who}`}><span>月光谷 奶奶的工坊</span><span>{p.who} 收</span><span /></div>
           </div>
-          <div className="pp-front" aria-hidden={!p.flip}>{img && <img src={img} alt={`${p.zoneName}的風景`} draggable={false} />}</div>
+          <div className="pp-front" aria-hidden={!p.flip}>{sky ? <IsleCardArt /> : img && <img src={img} alt={`${p.zoneName}的風景`} draggable={false} />}</div>
         </div>
-        {p.rm && !p.flip && img && <img className="pp-thumb" src={img} alt="" aria-hidden="true" draggable={false} />}{/* 減少動態：不翻面也看得到正面的畫（左上角夾一張小縮圖） */}
+        {p.rm && !p.flip && img && <img className="pp-thumb" src={img} alt="" aria-hidden="true" draggable={false} />}
+        {p.rm && !p.flip && sky && <span className="pp-thumb isle-thumb" aria-hidden="true"><IsleCardArt /></span>}{/* 減少動態：不翻面也看得到正面的畫（左上角夾一張小縮圖） */}
         {(p.touch || !live) && <button type="button" className="pp-flipbtn" data-act={live ? 'paperFlip' : 'clipFlip'}>翻面</button>}
       </>
     );
@@ -238,6 +248,7 @@ function Knight() {
   );
 }
 function Mark({ z }: { z: string }) {
+  if (z === 'sky') return <IsleMark />;
   if (z === 'coast') return <svg viewBox="0 0 40 48" aria-hidden="true"><path d="M14 44l3-30h6l3 30zM13 14h14l-7-8z" /><path d="M16 22h8M15 30h10M14 38h12" className="pp-red" /></svg>;
   if (z === 'volcano') return <svg viewBox="0 0 40 48" aria-hidden="true"><path d="M3 44l13-26h8l13 26z" /><path d="M17 18c-2-6 2-9 0-14M23 18c2-5-1-8 2-12" className="pp-red" /></svg>;
   return <svg viewBox="0 0 40 48" aria-hidden="true"><path d="M12 44V16l4-6 4 6v28M22 44V22l4-6 4 6v22M6 44V28l3-4 3 4" /></svg>;

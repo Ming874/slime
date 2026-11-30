@@ -1,3 +1,243 @@
-/* 第 5 堂空島的樣式（class 合約見 docs/lesson5-impl-plan.md 2.16；M0 由 A0 建空殼，之後歸 A8 介面）。
-   .isle-btn（觸控圓鈕，同 #btnJump 的尺寸）、#isleBtnBow、#isleBtnBowX、#btnAct[data-mode="bow"]、#islePerf（開發者效能框）、.isle-note（世界裡的手寫便條） */
-#islePerf { position: fixed; left: 8px; top: 8px; z-index: 30; padding: 4px 8px; border-radius: 6px; background: rgba(15, 23, 42, .72); color: #e2e8f0; font: 11px/1.4 ui-monospace, Menlo, monospace; pointer-events: none; white-space: nowrap; }
+/* =====================================================================
+   第 5 堂空島的樣式（A8 介面；class 合約見 docs/lesson5-impl-plan.md 2.16，設計見 drafts/ui.md 第 10 章）
+   這裡放空島新加的所有 DOM 的長相；內容與排版的程式在 components/stations/IslePages.tsx（任務板、展台、留言簿、博物館工程、工程單、插圖）
+   與 NoteMap.tsx（筆記本的空島頁）。其他模組只用 class，不寫樣式：
+     .isle-btn（觸控圓鈕，和 #btnJump 一樣大）、#isleBtnBow（弓鍵）、#isleBtnBowX（拉弓中的取消鍵）——sky-bow.js 動態建在 #touch 或 #hud 裡；
+     #btnAct[data-mode="bow"]（拿著弓：手掌鍵換成弓）、#btnJump[data-mode="umb"]（在空中有傘：跳躍鍵換成傘）——只換 data-mode，圖示由這裡畫；
+     #islePerf（開發者的效能框，sky.js）、.isle-note（世界裡的手寫便條：各模組放在 #hud 裡、自己定位）。
+   規則（使用者的固定偏好）：紙類一律手寫字型 "Slime Hand"（--hand）；字不被擋、不被裁（窄螢幕改上下排，不縮到看不見）；
+   不用畫面中央的卡片：任務板、展台、留言簿都是 face 模式，介面貼在世界裡那個物件的表面上展開（game.js 的 GX）。
+   這個檔案在 page.tsx 最後載入，所以和 menus.css／stations.css 同樣權重的規則以這裡為準。
+   ===================================================================== */
+
+/* ---------- 手寫字型與墨水色（筆記本以外的紙也要；字型清單同 stations.css:131 的筆記本） ---------- */
+#gui[data-kind^="isle"],.isle-proj,.isle-log,.isle-order,.km-sky,.nm.isle,.isle-note,.isle-card-wrap{
+  --hand:"Slime Hand","Noteworthy","Bradley Hand","Segoe Print","Ink Free","Hannotate TC","HanziPen TC","Kaiti TC","BiauKai","STKaiti","DFKai-SB","標楷體","KaiTi","楷体","AR PL UKai TW","TW-Kai",serif;
+  --ink:#22314f;--ink2:#5d6880;--pen:#c2410c}
+#gui[data-kind^="isle"] #gtitle{font-family:var(--hand);font-weight:700;letter-spacing:2px} /* 空島新加的介面連標題也是手寫字（ui.md 10.0-4） */
+
+/* ---------- 開發者的效能框（sky.js 的 islePerf） ---------- */
+#islePerf{position:fixed;left:8px;top:8px;z-index:30;padding:4px 8px;border-radius:6px;background:rgba(15,23,42,.72);color:#e2e8f0;font:11px/1.4 ui-monospace,Menlo,monospace;pointer-events:none;white-space:nowrap}
+
+/* =====================================================================
+   觸控按鈕（ui.md 10.14 表 10-4；位置是距右緣／距下緣，--slot 是快捷列格子的大小）
+   #btnAct 76 px（右 22）、#btnJump 58 px（右 108）；弓鍵 52 px 在跳躍鍵左邊（右 182～234，上緣和跳躍鍵對齊），不在搖桿區（左 45%）裡；
+   拉弓中的取消鍵在跑步鍵的位置（拇指從手掌鍵往正上方拖就到），跑、潛行淡掉不能按。
+   ===================================================================== */
+.isle-btn{position:absolute;width:58px;height:58px;border-radius:50%;background:#0b0f17a0;border:2px solid #ffffff40;display:grid;place-items:center;color:var(--tx);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);touch-action:none;pointer-events:auto}
+.isle-btn svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+body:not(.touch) .isle-btn{display:none} /* 鍵盤、滑鼠在用的時候不畫觸控按鈕（game.js 依實際輸入切換 body.touch） */
+.isle-btn.on{background:#22d3ee40}
+#isleBtnBow{right:182px;bottom:calc(var(--slot) + 66px + env(safe-area-inset-bottom));width:52px;height:52px;border-color:#fcd34d99;color:#fde68a}
+#isleBtnBow:not(:has(svg))::after,#isleBtnBowX:not(:has(svg))::after{content:"";width:24px;height:24px;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
+#isleBtnBow{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 3c7 4 7 14 0 18M7 3v18M4 12h15M16 9l3 3-3 3'/%3E%3C/svg%3E")}
+#isleBtnBowX{right:40px;bottom:calc(var(--slot) + 158px + env(safe-area-inset-bottom));z-index:2;border-color:#fb7185;color:#fb7185;background:#2a0f17c0;
+  --ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E")}
+#isleBtnBowX[hidden]{display:none}
+/* 拉弓中（取消鍵出現）：跑、潛行淡到 0.2、不能按（sky-bow.js 也可以在 body 加 .isle-drawing） */
+body:has(#isleBtnBowX:not([hidden])) :is(#btnRun,#btnSneak),body.isle-drawing :is(#btnRun,#btnSneak){opacity:.2;pointer-events:none;transition:opacity .15s}
+/* 手機直拿（--slot 38）：弓鍵移到潛行鍵上方 28 px（右 108～160、下 264～316），390 px 寬時左緣 230 px，搖桿區只到 175 px */
+@media (orientation:portrait) and (max-width:640px){#isleBtnBow{right:108px;bottom:calc(var(--slot) + 226px + env(safe-area-inset-bottom))}}
+/* 手掌鍵拿著弓時換成弓；跳躍鍵在空中有傘時換成傘（照 data-mode="pay"／"back" 的寫法，game.css:667） */
+#btnAct[data-mode="bow"]{border-color:#fcd34d;color:#fcd34d}
+#btnAct[data-mode="bow"] svg,#btnJump[data-mode="umb"] svg{display:none}
+#btnAct[data-mode="bow"]::after,#btnJump[data-mode="umb"]::after{content:"";background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
+#btnAct[data-mode="bow"]::after{width:36px;height:36px;--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 3c7 4 7 14 0 18M7 3v18M4 12h15M16 9l3 3-3 3'/%3E%3C/svg%3E")}
+#btnJump[data-mode="umb"]{border-color:#bae6fd;color:#e0f2fe}
+#btnJump[data-mode="umb"]::after{width:28px;height:28px;--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12a9 9 0 0 1 18 0zM12 12v7a2 2 0 0 1-4 0M12 3v.5'/%3E%3C/svg%3E")}
+
+/* ---------- 世界裡的手寫便條（.isle-note：模組放在 #hud 裡、自己設 left／top，這裡只管長相；不擋操作） ---------- */
+.isle-note{position:absolute;z-index:4;max-width:min(260px,60vw);padding:10px 14px 10px;border-radius:2px;background:#fffdf6;color:var(--ink);font:400 16px/1.55 var(--hand);
+  box-shadow:0 6px 14px -6px #000a;transform:translate(-50%,-100%) rotate(var(--r,-1.5deg));pointer-events:none;overflow-wrap:anywhere}
+.isle-note::before{content:"";position:absolute;left:50%;top:-7px;width:46px;height:14px;margin-left:-23px;background:#fde68acc;transform:rotate(-4deg)}
+
+/* =====================================================================
+   筆記本的空島頁（NoteMap.tsx 的 SkySheet；ui.md 10.2）：版面和月光谷那一面完全一樣（menus.css 的 .nm），這裡只加索引貼與圖例的小圖
+   ===================================================================== */
+/* 地圖上緣的兩張索引貼「月光谷｜空島」：只有到過雲港（或人在空島上）才有；點一下翻到另一面 */
+.nm-pages{grid-column:1/-1;display:flex;gap:6px;margin:0 0 -10px 10px;position:relative;z-index:1}
+.nm-pages button{min-height:34px;padding:2px 16px 6px;border:1.5px solid #5d688066;border-bottom:0;border-radius:9px 11px 0 0;background:#f4efe2;color:var(--ink2);
+  font:700 16px/1.6 var(--hand,serif);letter-spacing:3px;transform:rotate(-1deg);box-shadow:0 -2px 4px -3px #0004}
+.nm-pages button+button{transform:rotate(1deg)}
+.nm-pages button.on{background:#fffdf6;color:var(--ink);box-shadow:inset 0 3px 0 #fde047,0 -2px 4px -3px #0004}
+.nm-pages button.isle.on{box-shadow:inset 0 3px 0 #c4b5fd,0 -2px 4px -3px #0004}
+.nm-pages button:focus-visible{outline:2px solid var(--pen);outline-offset:2px}
+.nm.isle .nm-map{background:linear-gradient(#eef2ff59,#eef2ff59)} /* 空島那一面：整張紙淡淡的雲色（畫布透明的地方也是雲海） */
+.nm-key svg.k path{stroke-linecap:round}
+.nm-key svg.k{overflow:visible}
+
+/* =====================================================================
+   工程單（任務板、手帳的探索日誌共用；IslePages.tsx 的 IsleOrder）：一張手寫的紙，標題、要放的東西、在哪裡、一行說明；做完的蓋紅章
+   ===================================================================== */
+.isle-order{position:relative;display:block;width:100%;margin:0;padding:18px 18px 14px;border:0;border-radius:2px;background:#fffdf6;color:var(--ink);text-align:left;
+  font:400 16px/1.5 var(--hand);box-shadow:0 8px 16px -8px #000b,0 1px 0 #0000000f;cursor:default}
+button.isle-order{cursor:pointer}
+button.isle-order:focus-visible{outline:2px solid var(--pen);outline-offset:3px}
+.isle-order-t{margin:0 0 8px;padding-right:58px;font:700 21px/1.35 var(--hand);letter-spacing:1px;color:var(--ink)}
+.isle-order.big .isle-order-t{font-size:24px}
+.isle-order-d{margin:8px 0 0;font-size:15px;line-height:1.55;color:var(--ink2)}
+.isle-need{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+.isle-need li{display:grid;grid-template-columns:22px minmax(0,1fr) auto auto;align-items:center;gap:2px 8px;font-size:16px;line-height:1.35}
+.isle-need li>span:not(.rx-bar){min-width:0;overflow-wrap:anywhere}
+.isle-need li em{font-style:normal;font-variant-numeric:tabular-nums;color:var(--ink2);white-space:nowrap}
+.isle-need li .rx-bar{grid-column:2/-1;height:6px;background:#22314f1a}
+.isle-need li .rx-bar i{background:#a78bfa}
+.isle-need li.on .rx-bar i{background:#16a34a}
+.isle-need li.lock{color:var(--ink2);letter-spacing:3px}
+.isle-need li .rx-check{width:16px;height:16px;border-color:#5d6880aa;justify-self:center}
+.isle-need li.on .rx-check{border-color:#16a34a;background:#16a34a22}
+.isle-need li.on .rx-check::after{content:"";width:5px;height:9px;border:solid #16a34a;border-width:0 2.5px 2.5px 0;transform:translateY(-1px) rotate(45deg)}
+.isle-ic{width:20px;height:24px;justify-self:center}
+.isle-tick{width:16px;height:16px;position:relative}
+.isle-tick::after{content:"";position:absolute;left:5px;top:0;width:6px;height:11px;border:solid #16a34a;border-width:0 3px 3px 0;transform:rotate(45deg)}
+.isle-need li:not(:has(em)) .isle-tick{grid-column:3/-1;justify-self:end}
+/* 圖釘：這一步還沒看過板子＝紅、看過＝黃（ui.md 10.8） */
+.isle-pin{position:absolute;left:50%;top:-6px;z-index:2;width:16px;height:16px;margin-left:-8px;border-radius:50%;box-shadow:1px 3px 3px #0006}
+.isle-pin.red{background:radial-gradient(circle at 35% 30%,#fca5a5,#dc2626 55%,#7f1d1d)}
+.isle-pin.yellow{background:radial-gradient(circle at 35% 30%,#fef08a,#eab308 55%,#854d0e)}
+/* 「完成」紅章：壓在紙的右上角，不蓋到標題（標題右邊留了 58 px） */
+.isle-stamp{position:absolute;right:12px;top:10px;display:grid;place-items:center;width:52px;height:52px;border-radius:50%;border:2.5px solid #dc2626b3;color:#dc2626cc;
+  font:700 15px/1 var(--hand);letter-spacing:1px;transform:rotate(-14deg);box-shadow:inset 0 0 0 3px #fffdf6,inset 0 0 0 4.5px #dc262666;pointer-events:none}
+/* 在哪裡：從空島頁裁出來的小地圖（畫面上 96 × 64 px）＋一行地名；那一帶還沒走過就只有叉和字 */
+.isle-where{display:flex;align-items:center;gap:10px;margin:10px 0 0}
+.isle-where canvas{flex:none;width:96px;height:64px;border-radius:3px;background:#fffdf6;box-shadow:0 0 0 1.5px #5d688045;transform:rotate(-1.5deg)}
+.isle-where figcaption{font-size:15px;line-height:1.4;color:var(--ink2)}
+.isle-where.unseen canvas{opacity:.75}
+.isle-order.compact{padding:12px 14px 10px;font-size:15px}
+.isle-order.compact .isle-order-t{font-size:18px;margin-bottom:6px}
+.isle-order.compact .isle-stamp{width:40px;height:40px;font-size:12px;right:8px;top:6px}
+.isle-empty{margin:6px 0;font:400 16px/1.6 var(--hand);color:var(--ink2)}
+
+/* =====================================================================
+   雲港任務板（GUIS.isleBoard，道具 cork；IslePages.tsx 的 IsleBoard）：工程單直接釘在軟木上（不再墊一張白紙）
+   左 60% 這一步的大單子、右 40% 做完的單子一張疊一張（舊的露出上緣的標題與紅章，最新的在最前面）；窄於 560 px 上下排
+   ===================================================================== */
+#gui[data-kind="isleBoard"] .gbody{background:transparent;box-shadow:none;padding:10px 6px 6px}
+#gui[data-kind="isleBoard"] .st-pin{display:none} /* 公告欄的兩顆圖釘是釘白紙的；任務板的每張單子自己有圖釘 */
+.isle-board{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:22px 26px;align-items:start;padding:8px 6px 4px}
+.isle-board.narrow{grid-template-columns:minmax(0,1fr)}
+.isle-board-main{position:relative;transform:rotate(-.6deg)}
+.isle-board-tip{margin:8px 0 0;text-align:center;font:400 14px/1.4 var(--hand);color:#fffdf6;text-shadow:0 1px 2px #0008}
+.isle-board-side{display:grid;gap:14px;align-content:start}
+.isle-stack{display:flex;flex-direction:column-reverse;padding-top:6px}
+.isle-slip{position:relative;transform:rotate(var(--r,0deg)) scale(.92);transform-origin:50% 0}
+.isle-slip+.isle-slip{margin-bottom:-58px} /* 舊的那張往上露出標題那一條；最新的在最下面、最前面 */
+.isle-slip .isle-order{height:104px;overflow:hidden}
+.isle-slip .isle-order:hover{transform:translateY(-3px);transition:transform .15s}
+.isle-poster{justify-self:end;display:grid;justify-items:center;gap:2px;padding:10px 18px 12px;border-radius:2px;background:#1f2a24;color:#f1f5f9;
+  font:700 17px/1.35 var(--hand);letter-spacing:1px;box-shadow:0 6px 12px -6px #000c;transform:rotate(var(--r,2deg))}
+.isle-poster span{font-size:22px;color:#fde68a}
+.isle-board-d{grid-column:1/-1;margin:0;padding:6px 12px;justify-self:start;background:#fef3c7;color:var(--ink);font:400 15px/1.5 var(--hand);box-shadow:0 3px 8px -3px #0006;transform:rotate(-.5deg)}
+.isle-board .isle-empty{grid-column:1/-1;justify-self:center;padding:14px 22px;background:#fffdf6;box-shadow:0 6px 12px -6px #000b;transform:rotate(-1deg)}
+
+/* =====================================================================
+   博物館的展台（GUIS.isleMus，道具 vitrine；IslePages.tsx 的 IsleMus）：左邊這座台座、右邊背包裡可以放的作品；窄於 560 px 上下排
+   展示櫃是深色玻璃（stations.css），字用淺色；銅牌三行沿用地面展示場的 .rx-plaque
+   ===================================================================== */
+.isle-mus{display:grid;grid-template-columns:minmax(200px,1fr) minmax(0,1.7fr);gap:16px 20px;align-items:start;color:#e2e8f0}
+.isle-mus.narrow,.isle-mus.all{grid-template-columns:minmax(0,1fr)}
+.isle-mus-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin:0 0 8px;font:700 18px/1.4 var(--hand);letter-spacing:2px;color:#fde68a}
+.isle-mus-h small{font-weight:400;font-size:14px;letter-spacing:0;color:#cbd5e1}
+.isle-mus-back{margin-left:auto;padding:2px 10px;border:1px solid #cbd5e155;border-radius:6px;background:transparent;color:#e2e8f0;font:400 14px/1.6 var(--hand)}
+.isle-mus-here{display:grid;gap:10px;justify-items:stretch}
+.isle-mus-here .rx-exhibit{min-height:220px}
+.isle-mus-take{justify-self:center;min-height:40px}
+.isle-mus-empty{min-height:220px;border-style:dashed;border-color:#cbd5e155}
+.isle-mus-pick .rx-tiles{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+.isle-mus-pick .rx-tile{position:relative}
+.isle-wk{position:absolute;right:-4px;top:-8px;padding:1px 7px;border-radius:3px;background:#fde047;color:#3b2a06;font:700 12px/1.5 var(--hand);font-style:normal;transform:rotate(8deg);box-shadow:0 2px 4px #0005}
+.isle-mus-foot{grid-column:1/-1;margin:2px 0 0;font:400 15px/1.5 var(--hand);color:#cbd5e1}
+.isle-mus-foot b{color:#fde68a}
+.isle-mus .isle-empty{color:#cbd5e1}
+.isle-ped9{grid-template-columns:repeat(3,minmax(0,1fr))}
+@container (min-width:620px){.isle-ped9{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.isle-pedpick{display:block;padding:0;border:0;background:transparent;color:inherit;text-align:inherit}
+.isle-pedpick .rx-exhibit{min-height:170px;width:100%}
+.isle-pedpick:focus-visible{outline:2px solid #fde68a;outline-offset:2px;border-radius:12px}
+
+/* =====================================================================
+   留言簿（GUIS.isleBook，道具 isleBook：攤開在講台上的一本簿子；IslePages.tsx 的 IsleBook）
+   左右兩頁、橫線紙、中間有書溝；名字是簽名的人的顏色。窄於 560 px 一次一頁。
+   ===================================================================== */
+#gui[data-kind="isleBook"] .gwin{width:min(900px,100%);padding:10px 12px 14px;border:0;border-radius:10px 10px 12px 12px;
+  background:linear-gradient(#6b3f22,#4a2a16);box-shadow:inset 0 0 0 2px #2b170c,inset 0 2px 0 #ffffff22,0 34px 70px -24px #000;color:var(--ink)}
+#gui[data-kind="isleBook"] .ghead{background:transparent;border-bottom:0;padding:2px 6px 8px}
+#gui[data-kind="isleBook"] #gtitle{padding:3px 14px;background:#f3ead6;color:#3f2d0c;box-shadow:0 2px 4px #0005;transform:rotate(-1deg)}
+#gui[data-kind="isleBook"] .gclose{background:#f3ead6;border-color:#0000;color:#6b5a44}
+#gui[data-kind="isleBook"] .gbody{padding:0}
+.isle-book{font-family:var(--hand);color:var(--ink)}
+.isle-book-spread{position:relative;display:grid;grid-template-columns:1fr 1fr;min-height:330px;border-radius:4px;overflow:hidden;
+  background:repeating-linear-gradient(#0000 0 35px,#7aa0cc3d 35px 36px) 0 52px/100% calc(100% - 64px) no-repeat,#fbf5e6;box-shadow:inset 0 0 18px #78603c22;animation:isle-turn .42s ease-out}
+.isle-book.one .isle-book-spread{grid-template-columns:1fr}
+@keyframes isle-turn{from{opacity:.25;transform:perspective(1400px) rotateY(-8deg)}}
+.isle-book-gutter{position:absolute;left:50%;top:0;bottom:0;width:36px;margin-left:-18px;background:linear-gradient(90deg,#0000,#78603c2e 40%,#5b4a2f45 50%,#78603c2e 60%,#0000);pointer-events:none}
+.isle-book-pg{position:relative;display:grid;align-content:start;gap:14px;padding:28px 30px 40px}
+.isle-sig{display:grid;gap:0;line-height:1.45;transform:rotate(calc((var(--k,0) - .5) * 1deg))}
+.isle-sig b{display:flex;align-items:center;gap:6px;font-size:20px;font-weight:700;letter-spacing:1px;overflow-wrap:anywhere}
+.isle-sig span{font-size:18px;padding-left:12px;color:var(--ink)}
+.isle-sig small{justify-self:end;font-size:13px;color:var(--ink2);opacity:.85}
+.isle-seal{display:inline-block;flex:none;width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 2px #fbf5e6,0 0 0 3px #be123c66}
+.isle-book-none{margin:10px 0;font-size:16px;color:var(--ink2)}
+.isle-book-no{position:absolute;bottom:12px;left:30px;font-size:14px;color:var(--ink2)}
+.isle-book-pg.r .isle-book-no{left:auto;right:30px}
+.isle-quill{position:absolute;right:18px;top:8px;width:26px;height:70px;border-radius:50% 50% 40% 40%/80% 80% 20% 20%;background:linear-gradient(100deg,#f8fafc,#cbd5e1);transform:rotate(28deg);box-shadow:1px 2px 3px #0003;pointer-events:none}
+.isle-quill::after{content:"";position:absolute;left:12px;bottom:-12px;width:2px;height:18px;background:#475569}
+.isle-book-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 6px 0;color:#f3ead6;font-size:15px}
+.isle-book-nav button{min-height:40px;padding:2px 14px;border:1.5px solid #f3ead666;border-radius:8px;background:#ffffff14;color:#f3ead6;font:700 15px/1 var(--hand)}
+.isle-book-nav button:disabled{opacity:.35}
+.isle-book-sign{display:grid;gap:8px;margin:12px 0 0;padding:12px 16px 14px;border-radius:3px;background:#fbf5e6;box-shadow:0 4px 10px -6px #000a}
+.isle-book-sign>b{font-size:17px}
+.isle-book-fr{display:flex;flex-wrap:wrap;gap:8px}
+.isle-tape{min-height:38px;padding:2px 16px;border:0;border-radius:2px;background:color-mix(in srgb,var(--fc,#a78bfa) 30%,#fffdf6);color:#22314f;font:700 17px/1.5 var(--hand);
+  box-shadow:0 2px 3px #0002;transform:rotate(-1.5deg);overflow-wrap:anywhere}
+.isle-tape.on{box-shadow:0 0 0 2px var(--fc,#a78bfa),0 2px 3px #0002}
+.isle-tape:disabled{opacity:.55}
+.isle-book-lines{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.isle-book.one .isle-book-lines{grid-template-columns:repeat(2,minmax(0,1fr))}
+.isle-slipbtn{min-height:42px;padding:4px 8px;border:1px solid #5d688033;border-radius:2px;background:#fffdf6;color:var(--ink);font:400 16px/1.35 var(--hand);box-shadow:0 2px 4px -2px #0005}
+.isle-slipbtn:nth-child(2n){transform:rotate(.8deg)}.isle-slipbtn:nth-child(2n+1){transform:rotate(-.7deg)}
+.isle-slipbtn:hover,.isle-slipbtn:focus-visible{background:#fef9c3}
+.isle-book-done{margin:0;font-size:16px;color:#15803d}
+
+/* =====================================================================
+   圖鑑頂端的「博物館工程」（IslePages.tsx 的 IsleProject；ui.md 10.7）：四個階段，目前這一階段的小標畫螢光筆，做完的蓋「完工」章
+   ===================================================================== */
+.isle-proj{font-family:var(--hand)}
+.isle-proj .rx-dream-hd b{font-size:19px;letter-spacing:1px}
+.isle-proj-rows{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:12px}
+@container (min-width:620px){.isle-proj-rows{grid-template-columns:1fr 1fr;gap:14px 22px}}
+.isle-proj-row{position:relative;padding:2px 0 0}
+.isle-proj-row h5{display:flex;align-items:center;gap:10px;margin:0 0 6px;font:700 18px/28px var(--hand);letter-spacing:2px}
+.isle-proj-row h5 span{padding:0 6px 0 2px}
+.isle-proj-row.cur h5 span{background:linear-gradient(transparent 56%,#fde04794 56% 90%,transparent 90%)}
+.isle-proj-row.done{opacity:.85}
+.isle-done-stamp{display:inline-grid;place-items:center;padding:0 7px;border:2px solid #dc2626b3;border-radius:5px;color:#dc2626cc;font:700 14px/22px var(--hand);font-style:normal;letter-spacing:2px;transform:rotate(-8deg)}
+.isle-proj .isle-need li{font-size:15px}
+
+/* 圖鑑的「空島」分組：淡紫色帶上加一朵小雲 */
+.isle-zone h4 i{position:relative;overflow:visible}
+.isle-zone h4 i::after{content:"";position:absolute;left:5px;top:-5px;width:12px;height:7px;border-radius:7px 7px 3px 3px;background:#ede9fe;box-shadow:0 0 0 1px #c4b5fd}
+
+/* ---------- 手帳的探索日誌「空島」：同一張工程單貼在日誌頁上 ---------- */
+.isle-log>b{display:block;margin-bottom:8px;font-family:var(--hand);font-size:16px}
+.isle-log .isle-order{box-shadow:0 4px 10px -6px #0008;transform:rotate(-.4deg)}
+
+/* ---------- 操作說明的「空島」一組（NotePages.tsx）：四組時改成 2 × 2；窄螢幕照舊一欄 ---------- */
+.km-grid.k4{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:640px){.km-grid.k4{grid-template-columns:minmax(0,1fr)}}
+.rx-tnote .km-grid.k4{grid-template-columns:minmax(0,1fr)}
+.km-sky .km-h{background:linear-gradient(transparent 56%,#c4b5fd99 56% 90%,transparent 90%)}
+
+/* =====================================================================
+   紙上的空島插圖（Paper.tsx、Inventory.tsx 的剪貼區）：明信片正面、減少動態時的小縮圖、信與便條底下的小塗鴉
+   ===================================================================== */
+.pp-front .isle-card,.rx-clip-p .isle-card{display:block;width:100%;height:100%}
+.isle-thumb{display:block;overflow:hidden}
+.isle-thumb .isle-card{display:block;width:100%;height:100%}
+.pp .pp-doodle.isle-pp{position:relative;left:auto;bottom:auto;display:block;margin:10px 0 4px;transform:rotate(-1.5deg)}
+.isle-doodle{display:block;width:min(240px,72%);height:auto;fill:none;stroke:var(--pp-ink2,#5d6880);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.isle-doodle .pp-red{stroke:var(--pp-pen,#c2410c)}
+.isle-doodle rect{fill:none}
+
+@media (prefers-reduced-motion:reduce){.isle-book-spread{animation:none}.isle-slip .isle-order:hover{transform:none}}
