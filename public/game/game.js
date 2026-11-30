@@ -7039,21 +7039,25 @@ function mirrorSlimes(a) {
 
 /* ---------- 其他玩家的角色 ---------- */
 const AV = new Map();
+// 朋友的頭像：不透明的部分（身體、頭、帽子、絨球、眼睛、腳、手、臉頰）依頂點色合成 1 個網格，胸前的透明盒子 1 個，加圓形影子與名牌——每位 ≤ 4 次繪製
+// （第 5 堂空島 H67：原本 15 個網格、每位 16～17 次；空島的繪製預算一般 120／LOW 70 次，朋友多的時候會超）。臉頰改成不透明的淡粉色（原本半透明疊在臉上）
 function avatarMesh(color) {
-  const g = new THREE.Group(), bodyM = new THREE.MeshStandardMaterial({ color, roughness: .45 }), skin = new THREE.MeshStandardMaterial({ color: '#fde2cf', roughness: .6 }), dark = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: .3 });
-  const body = mesh(new THREE.SphereGeometry(.42, 20, 14), bodyM, 0, .72, 0, g); body.scale.set(1, 1.15, .9);
-  mesh(new THREE.SphereGeometry(.36, 22, 16), skin, 0, 1.45, 0, g);
-  const hat = mesh(new THREE.SphereGeometry(.385, 20, 10, 0, PI2, 0, Math.PI / 2), bodyM, 0, 1.5, 0, g); hat.scale.set(1, .8, 1);
-  mesh(new THREE.SphereGeometry(.09, 10, 8), new THREE.MeshStandardMaterial({ color: '#ffffff' }), 0, 1.82, 0, g);
+  const g = new THREE.Group(), P2 = Math.PI, parts = [
+    [new THREE.SphereGeometry(.42, 20, 14), color, M4(0, .72, 0, 0, 0, 0, 1, 1.15, .9)],          // 身體
+    [new THREE.SphereGeometry(.36, 22, 16), '#fde2cf', M4(0, 1.45, 0)],                          // 頭
+    [new THREE.SphereGeometry(.385, 20, 10, 0, PI2, 0, P2 / 2), color, M4(0, 1.5, 0, 0, 0, 0, 1, .8, 1)], // 帽子
+    [new THREE.SphereGeometry(.09, 10, 8), '#ffffff', M4(0, 1.82, 0)],                           // 絨球
+  ];
   [-1, 1].forEach(s => {
-    mesh(new THREE.SphereGeometry(.055, 10, 8), dark, s * .13, 1.43, -.32, g);
-    mesh(new THREE.SphereGeometry(.018, 6, 4), new THREE.MeshBasicMaterial({ color: '#fff' }), s * .13 + .02, 1.46, -.37, g);
-    const ck = mesh(new THREE.CircleGeometry(.055, 12), new THREE.MeshBasicMaterial({ color: '#fb7185', transparent: true, opacity: .55 }), s * .21, 1.35, -.29, g); ck.rotation.y = Math.PI + s * .6;
-    mesh(new THREE.SphereGeometry(.13, 12, 10), bodyM, s * .2, .14, 0, g);
-    const arm = mesh(new THREE.SphereGeometry(.11, 10, 8), bodyM, s * .45, .8, 0, g); arm.scale.set(.8, 1.3, .8);
+    parts.push([new THREE.SphereGeometry(.055, 10, 8), '#1e293b', M4(s * .13, 1.43, -.32)]);       // 眼睛
+    parts.push([new THREE.SphereGeometry(.018, 6, 4), '#ffffff', M4(s * .13 + .02, 1.46, -.37)]);  // 眼睛的反光
+    parts.push([new THREE.CircleGeometry(.055, 12), '#fcb6c2', M4(s * .21, 1.35, -.29, 0, P2 + s * .6, 0)]); // 臉頰
+    parts.push([new THREE.SphereGeometry(.13, 12, 10), color, M4(s * .2, .14, 0)]);               // 腳
+    parts.push([new THREE.SphereGeometry(.11, 10, 8), color, M4(s * .45, .8, 0, 0, 0, 0, .8, 1.3, .8)]); // 手
   });
-  mesh(new THREE.BoxGeometry(.42, .46, .24), new THREE.MeshPhysicalMaterial({ color, transparent: true, opacity: .75, roughness: .1, clearcoat: 1 }), 0, .85, .38, g);
-  g.traverse(o => { if (o.isMesh) o.castShadow = !LOW; }); blobShadow(.6, g, .03); return g;
+  const body = new THREE.Mesh(mergeParts(parts, true), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5 })); body.castShadow = !LOW; g.add(body);
+  const box = mesh(new THREE.BoxGeometry(.42, .46, .24), new THREE.MeshPhysicalMaterial({ color, transparent: true, opacity: .75, roughness: .1, clearcoat: 1 }), 0, .85, .38, g); box.castShadow = !LOW;
+  blobShadow(.6, g, .03); return g;
 }
 function avatarsStep(dt) {
   if (!NET.on) return; const seen = new Set(); let liveName = null;
