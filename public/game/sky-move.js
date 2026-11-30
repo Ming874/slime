@@ -8,7 +8,7 @@
      這裡只填 mv 的欄位（重力倍率 gk、額外垂直加速度 ay、下墜上限 vmin、水平速度 spd、空中加速度 airAcc、不准跳 noJump、按住不連跳 noHold）；
      playerStep 結尾 isleMoveEnd 呼叫 moved(info, dt)：在這裡判斷要不要被雲接住、要不要穿雲海回地面、把邊界風推的位移加上去。
    - 上升氣流（ISLE_MAP.drafts）：走進觸發半徑（觸控 +0.8 m）就被往上托（淨加速度 30 m/s² 逼近上升速度 u），頂端 1.5 m 減速、上下浮 ±0.3 m；
-     在氣流裡按跳：不看土狼時間，起跳後重力只有 0.3 倍 → 頂端起跳約 +3.9 m（move.md 4.1）。按住不連跳。U6 通天風柱在 S.sky.st < 3 時睡著（細白絲、不托人）。
+     在氣流裡按跳：不看土狼時間，起跳後重力只有 0.3 倍 → 頂端起跳約 +3.9 m（move.md 4.1）。按住不連跳。U6 通天風柱在 isleStOpen() < 3 時睡著（細白絲、不托人）。
    - 雲朵傘（S.own.umb）：空中按住空白鍵（手機按住跳躍鍵 IN.jumpHold）打開、放開收起；開著時水平 6 m/s、下沉 1.5 m/s（滑翔比 4.0，低頭到底 7／4），
      空中加速度 10 m/s²、可以轉向；開著不能跳（不會連跳）。從起跳一路按著：上升 < 2 m/s 而且腳下 ≥ 4 m 才自動開（島上的坡、橋上連跳不會誤開）；
      空中重新按下：腳下 ≥ 1.5 m 就開。
@@ -53,7 +53,8 @@
   for (const [id, d] of Object.entries(ISLE_MAP.drafts)) D.push(Object.assign({ id }, d));
 
   /* ---------- 小工具 ---------- */
-  const st = () => (S.sky && +S.sky.st) || 0;
+  // 世界開到第幾步（sky.js：ISLE_LIVE 還沒開時壓在 ISLE_OPEN_MAX，v0 老玩家換成 st 3、6 也不會叫醒 U5、U6）
+  const st = () => isleStOpen();
   const holdNow = () => KEYS.has('Space') || !!IN.jumpHold;
   const draftOn = d => d.id === 'U6' ? st() >= U6S.st : d.open <= Math.max(1, st()); // 雲港與牧場的氣流一上島就有；其他照開放步數
   function draftAt(x, z, y) {
@@ -168,8 +169,24 @@
     const ok = id && ((I[id] && I[id].open <= s0) || (B[id] && B[id].open <= s0 && !B[id].seg));
     if (!ok) { const at = I[ISLE.at] && I[ISLE.at].open <= s0 ? ISLE.at : 'P', sf = isleSafe(at); return { x: sf.x, z: sf.z, y: sf.y, id: at }; }
     const isle = I[id] || I[B[id].from], cx = isle.c[0] - s.x, cz = isle.c[1] - s.z, l = Math.hypot(cx, cz);
-    if (l > 2) { const nx = s.x + cx / l * FALL.nudge, nz = s.z + cz / l * FALL.nudge, ny = isleG(nx, nz, s.y + 1); if (ny != null && Math.abs(ny - s.y) < 1) return { x: nx, z: nz, y: ny, id }; }
+    // 往島心一步一步找（1.5 m 起、每次多 0.5 m）：落點在島上、往回 1.5 m（靠邊那側）也還是島面、沒有撞到東西。
+    // 最後站穩的地方是伸出島外的下山跳台尖端時，挪 1.5 m 還在半空中：繼續往裡找，不把人放回尖端（前面 1 m 就是空的）
+    if (l > 2) for (let d = FALL.nudge; d < Math.min(l - .5, FALL.nudge + 10); d += .5) {
+      const ex = cx / l, ez = cz / l, nx = s.x + ex * d, nz = s.z + ez * d, ny = isleG(nx, nz, s.y + 1 + d * .4);
+      if (ny == null || Math.abs(ny - s.y) > 1 + d * .4 || isleG(nx - ex * FALL.nudge, nz - ez * FALL.nudge, ny + 1) == null || colHit(nx, nz, ny)) continue;
+      return { x: nx, z: nz, y: ny, id };
+    }
+    // 找不到：在島上就用那座島的安全落點；在橋上照舊送回最後站穩的地方（橋兩側有雲邊）
+    if (I[id] && l > 2) { const sf = isleSafe(id); return { x: sf.x, z: sf.z, y: sf.y, id }; }
     return { x: s.x, z: s.z, y: s.y, id };
+  }
+  // 這一點站得下嗎（和 tryMove 一樣的碰撞：有高度範圍的照範圍、沒有的在空島跳過）
+  function colHit(x, z, y) {
+    for (const c of colsNear(x, z)) {
+      if (c.yr ? (y < c.yr[0] || y > c.yr[1]) : ISLE.high) continue;
+      if (c.box ? Math.hypot(x - clamp(x, c.box[0], c.box[2]), z - clamp(z, c.box[1], c.box[3])) < P.r : Math.hypot(x - c.x, z - c.z) < c.r + P.r) return true;
+    }
+    return false;
   }
   function catchNow(why) {
     if (!P || ST.c || !ISLE.on) return false;
@@ -189,7 +206,7 @@
     const c = ST.c = { t: 0, ph: 'stop', vy: Math.min(0, P.vy), y0: P.y, y1: P.y, curve, T, R, yaw, why, far: L > FALL.far || RM() };
     if (c.far) { // 太遠、減少動態：雲殼包住 → 已經在落點 → 散開
       c.ph = 'shell';
-      if (!isleFlash('sky', 'safety', () => { isleTpTo(R.x, R.z, R.y); P.yaw = yaw; c.ph = 'end'; c.t = 0; })) { isleTpTo(R.x, R.z, R.y); c.ph = 'end'; c.t = 0; }
+      if (!isleFlash('sky', 'safety', () => { isleTpTo(R.x, R.z, R.y); P.yaw = yaw; c.ph = 'end'; c.t = 0; })) { isleTpTo(R.x, R.z, R.y); P.yaw = yaw; c.ph = 'end'; c.t = 0; }
     }
     snd('gust'); try { if (navigator.vibrate && TOUCH) navigator.vibrate(30); } catch (e) { }
     return true;
@@ -203,9 +220,11 @@
     } else if (c.ph === 'bounce') { // 在雲上彈兩下（0.6 m、0.25 m）
       const u = c.t / FALL.bounceT, h = u < .55 ? Math.sin(u / .55 * Math.PI) * FALL.bounce[0] : Math.sin((u - .55) / .45 * Math.PI) * FALL.bounce[1];
       P.y = c.y1 + Math.max(0, h);
-      if (u >= 1) { c.ph = 'fly'; c.t = 0; P.y = c.y1; c.curve.points[0].set(P.x, c.y1, P.z); c.curve.updateArcLengths(); }
+      if (u >= 1) { c.ph = 'fly'; c.t = 0; P.y = c.y1; c.curve.points[0].set(P.x, c.y1, P.z); c.curve.updateArcLengths(); c.dyaw = Math.atan2(Math.sin(c.yaw - P.yaw), Math.cos(c.yaw - P.yaw)); c.tk = 0; }
     } else if (c.ph === 'fly') { // 雲載著人飄回去（smootherstep：峰值 ≤ 12 m/s、加速度 ≤ 11 m/s²，頭尾都是 0）
       const u = Math.min(1, c.t / c.T), p = c.curve.getPointAt(sm5(u), TMP); P.x = p.x; P.y = p.y; P.z = p.z;
+      // 後半段慢慢轉向島心：每格只加「這一格該轉的量」，飄的途中玩家自己轉頭也照樣算，沒動滑鼠的話落地時剛好面向島心
+      const tk = smooth(.35, 1, u); P.yaw += c.dyaw * (tk - c.tk); c.tk = tk;
       if (u >= 1) { c.ph = 'end'; c.t = 0; }
     } else { // 收尾：雲往下沉、散開，交還操作
       if (!c.placed) { c.placed = true; const g = isleG(c.R.x, c.R.z, c.R.y + .6); P.x = c.R.x; P.z = c.R.z; P.y = g != null ? g : c.R.y; }
@@ -632,7 +651,8 @@ else {
   function friendsDraw(dt) {
     if (!FR.size) return; const now = performance.now();
     FR.forEach((f, id) => {
-      const a = typeof AV !== 'undefined' ? AV.get(id) : null, ok = !!(a && a.g && a.g.parent && a.g.visible && !(a.lt && a.lt.visible)), want = f.u && now - f.t < 6500 && ok ? 1 : 0;
+      // 朋友在直播（頭上掛著 LIVE 牌子）傘先不畫：看收到的資料，不讀牌子 Sprite 的 visible（game.js 的招牌迴圈會依距離改它）
+      const a = typeof AV !== 'undefined' ? AV.get(id) : null, np = typeof NET !== 'undefined' ? NET.players.get(id) : null, ok = !!(a && a.g && a.g.parent && a.g.visible && !(np && np.live && np.live.on)), want = f.u && now - f.t < 6500 && ok ? 1 : 0;
       if (ST.rm) f.k += (want - f.k) * Math.min(1, dt * 14); else { const w = want ? 12 : 13, z = want ? .55 : 1; f.v += (w * w * (want - f.k) - 2 * z * w * f.v) * dt; f.k = clamp(f.k + f.v * dt, -.05, 1.25); }
       if (f.k < .03 && !want) { if (f.m) f.m.visible = false; if (!a && now - f.t > 60000) { if (f.m) { f.m.removeFromParent(); f.m.material.dispose(); } FR.delete(id); } return; }
       if (!ok) { if (f.m) f.m.visible = false; return; } // 頭像不見了（離開、斷線）或看不到：傘跟著藏，不去讀頭像

@@ -88,7 +88,7 @@ export default function Pause() {
           {mmp && (
             <>
               <button type="button" className={`nb-row${!mmp.hide ? ' on' : ''}`} aria-pressed={!mmp.hide} onClick={() => { mmp.setHide(!mmp.hide); bump((n) => n + 1); }}>
-                <i className="nb-check" aria-hidden="true" /><b>小地圖</b><small>{mmp.hide ? '收起來' : mmp.touch ? '點小地圖攤開大地圖' : '按 M 攤開大地圖'}</small>
+                <i className="nb-check" aria-hidden="true" /><b>小地圖</b><small>{mmp.touch ? (mmp.hide ? '折成小圓，點它攤開大地圖' : '點它攤開大地圖，放不下時折成小圓') : mmp.hide ? '收起來' : '按 M 攤開大地圖'}</small>
               </button>
               <button type="button" className={`nb-row${mmp.north ? ' on' : ''}`} aria-pressed={mmp.north} onClick={() => { mmp.setNorth(!mmp.north); bump((n) => n + 1); }}>
                 <i className="nb-check" aria-hidden="true" /><b>小地圖北朝上</b><small>{mmp.north ? '北固定在上面' : '跟著我轉'}</small>

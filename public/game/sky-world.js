@@ -21,7 +21,7 @@
      頭尾各往島裡多伸 2.5 m、照端點坡度延長，所以外緣起伏不會在橋頭留縫）。橋面兩側 0.5 m 是高 0.5 m 的雲邊（跨不上去＝擋住走，跳得過），
      雲邊在橋頭 1.6 m 內漸漸收平。踩在橋上時，腳下 1 m 內的橋面往下陷 0.12 m（物理與畫面一起：著色器 isleBridge 讀同一個 uDip）。
      第幾步通（open）：open ≤ 1 的（牧場橋）一開始就通；其他橋在 S.sky.st 到 open 之前只畫一段一段斷開的雲，表面回 null（走不上去）。
-     這一版另外限制最多開到第 OPEN_MAX（1）步：v0 老玩家讀檔被換成 st 2、3、6 也走不到 W、B、S、M；開發者與 ISLE_LIVE 照 st 開。
+     這一版另外限制最多開到第 ISLE_OPEN_MAX（1，sky.js 的 isleStOpen）步：v0 老玩家讀檔被換成 st 2、3、6 也走不到 W、B、S、M；開發者與 ISLE_LIVE 照 st 開。
      api.stepRebuild()：S.sky.st 改變時重算哪些橋通了（物理立刻跟著變）、把有變的那幾座橋排進工作佇列重建（一座一格，不卡）、
      牌坊副字「雲橋還沒修好」跟著換（核心 isleRefresh 會叫；每秒自己也看一次 st 與開發者身分）。
    - 雲海（map.md 2.4；第 5 層 'heaven'）：y 100 的大圓盤（半徑 640、LOW 460），每格跟著鏡頭的 x、z 走，貼圖座標換算成世界座標，雲紋不會跟著人跑；
@@ -317,10 +317,9 @@
   }
   /* ---------- 雲橋 ---------- */
   // 這一版最多開到第幾步的橋：最小可玩版本只開牧場橋。v0 老玩家讀檔會被 isleFromV0 換成 st 2、3、6，
-  // 不能因此走到 W、B、S、M 這幾座只有空殼的島；開發者（isleDev('st', n)）與正式開放（ISLE_LIVE）照 st 開
-  const OPEN_MAX = 1;
+  // 不能因此走到 W、B、S、M 這幾座只有空殼的島；isleStOpen（sky.js）把 st 壓在 ISLE_OPEN_MAX，開發者（isleDev('st', n)）與正式開放（ISLE_LIVE）照 st 開
   const devOn = () => typeof isDev === 'function' && isDev();
-  function brOpen(k) { const B = M().bridges[k], st = (S.sky && +S.sky.st) || 0; return B.open <= 1 || (st >= B.open && (B.open <= OPEN_MAX || ISLE_LIVE || devOn())); }
+  function brOpen(k) { const B = M().bridges[k]; return B.open <= 1 || isleStOpen() >= B.open; }
   const stKey = () => ((S.sky && +S.sky.st) || 0) + (devOn() ? 100 : 0); // 每秒比對：st 或開發者身分（登入比開機晚）變了才重算
   function brPrep(k) {
     const B = M().bridges[k], pts = B.pts.map(p => new THREE.Vector3(p[0], p[2], p[1]));
@@ -937,7 +936,9 @@
       b.p.push([CYL(8), '#b45309', M4(x + .5, v(x + .5, z + .2) + .15, z + .2, 0, 0, 0, .25, .3, .21)], [new THREE.TorusGeometry(.2, .03, 4, 10, Math.PI), '#92400e', M4(x + .5, v(x + .5, z + .2) + .3, z + .2)]); // 提籃
       for (const [ox, oz, c] of [[-.4, .25, '#bae6fd'], [-.15, .4, '#fbcfe8']]) { const qx = x + ox, qz = z + oz, qy = v(qx, qz) + .05; f.p.push([CYL(8), c, M4(qx, qy + .05, qz, 0, 0, 0, .05, .1, .05)]); } // 兩個茶杯
       { const qx = x - .2, qz = z - .25, qy = v(qx, qz) + .05; f.p.push([CYL(10), '#ffffff', M4(qx, qy + .01, qz, 0, 0, 0, .18, .02, .18)]); for (let i = 0; i < 3; i++) f.p.push([CYL(7), '#d9a066', M4(qx + Math.cos(i * 2.1) * .08, qy + .035, qz + Math.sin(i * 2.1) * .08, 0, 0, 0, .05, .02, .05)]); } // 一盤餅乾
-      { const [qx, qz] = dr.parasol, qy = v(qx, qz); b.p.push([CYL(5), '#f8fafc', M4(qx, qy + 1.05, qz, .08, 0, -.1, .03, 2.1, .03)], [CONE(8), '#fda4af', M4(qx - .1, qy + 2.15, qz + .08, .08, 0, -.1, 1.05, .42, 1.05)], [CONE(8), '#fff1f2', M4(qx - .11, qy + 2.38, qz + .09, .08, 0, -.1, .4, .18, .4)]); isleCol(qx, qz, .1, qy - .3, qy + 2); } // 陽傘
+      // 陽傘的碰撞是整個傘面（中心跟著傘面偏 (−0.1, +0.08)、半徑 0.95，再加上身體 0.35 就在傘緣 1.05 外面）：
+      // 傘緣離地只有 1.64～1.77 m、眼睛 1.62 m，只擋傘柄的話走到傘緣底下鏡頭會穿進傘面。草地有坡（傘緣底下比傘柄低），高度範圍往下多留 1.5 m
+      { const [qx, qz] = dr.parasol, qy = v(qx, qz); b.p.push([CYL(5), '#f8fafc', M4(qx, qy + 1.05, qz, .08, 0, -.1, .03, 2.1, .03)], [CONE(8), '#fda4af', M4(qx - .1, qy + 2.15, qz + .08, .08, 0, -.1, 1.05, .42, 1.05)], [CONE(8), '#fff1f2', M4(qx - .11, qy + 2.38, qz + .09, .08, 0, -.1, .4, .18, .4)]); isleCol(qx - .1, qz + .08, .95, qy - 1.5, qy + 2.4); } // 陽傘
     }
     { const [x, z] = sp.hay, y = v(x, z); b.p.push([new THREE.SphereGeometry(1.3, 9, 6, 0, PI2, 0, Math.PI / 2), '#e9c46a', M4(x, y - .05, z, 0, 0, 0, 1.2, .7, 1)], [new THREE.SphereGeometry(.8, 7, 5, 0, PI2, 0, Math.PI / 2), '#f4d58d', M4(x + .9, y - .05, z + .6, 0, 0, 0, 1, .6, 1)]); isleCol(x, z, 1.25, y - .3, y + .85); } // 午睡草堆
     { const [x, z] = sp.ring; for (let i = 0; i < 6; i++) { const a = i / 6 * PI2 + .52, px = x + Math.cos(a) * 3, pz = z + Math.sin(a) * 3, y = v(px, pz); b.p.push([CYL(6), WOOD[1], M4(px, y + .3, pz, 0, 0, 0, .13, .6, .13)], [ICO(0), '#ffffff', M4(px, y + .7, pz, 0, 0, 0, .22, .22, .22)]); isleCol(px, pz, .16, y - .3, y + .6); } // 雲圈：6 根矮木樁（0.6 m）

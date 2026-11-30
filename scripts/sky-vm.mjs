@@ -13,8 +13,8 @@ export function loadSky(extra = {}) {
   const Fake = class { constructor() { } set() { return this; } copy() { return this; } lerp() { return this; } };
   const ctx = {
     console, Math, JSON, Object, Array, Set, Map, Number, String, Boolean, Error, RegExp, isFinite, parseInt, parseFloat, performance: { now: () => 0 },
-    THREE: { Color: Fake, Vector3: Fake, Matrix4: Fake, Quaternion: Fake },
-    regionBuild: noop, regionStep: noop, regionWalk: noop, regionWalkStrip: noop, REGION: { walk: [] },
+    THREE: { Color: Fake, Vector3: Fake, Vector4: Fake, Matrix4: Fake, Quaternion: Fake, Euler: Fake },
+    regionBuild: noop, regionStep: noop, regionWalk: noop, regionWalkStrip: noop, regionClear: noop, REGION: { walk: [] },
     clamp: (v, a, b) => Math.max(a, Math.min(b, v)),
     SP: { grass: {}, honey: {}, ice: {}, moonl: {} },
     nmSan: v => (typeof v === 'string' && /^[A-Za-z0-9+/]{171}=$/.test(v) ? v : ''),

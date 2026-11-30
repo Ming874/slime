@@ -27,6 +27,13 @@
 /* ---------- 常數 ---------- */
 const ISLE_LIVE = false;                                // 一般玩家看不看得到空島（M3 整合驗收通過才改 true；開發者工具不看這個）
 const ISLE_OPEN = true;                                 // 最小可玩版本：熱氣球站、雲港、雲朵牧場對一般玩家開放（主線、博物館還沒做，所以 ISLE_LIVE 仍是 false：夢想清單與「完成夢想」照舊）
+// ISLE_LIVE 還沒開時，世界最多照第幾步開（橋、上升氣流、地圖上的橋）：v0 老玩家讀檔被 isleFromV0 換成 st 2、3、6，也走不到只有空殼的 W、B、S、M
+const ISLE_OPEN_MAX = 1;
+// 「世界開到第幾步」：看步數決定通不通、醒不醒的模組都用這個，不要直接讀 S.sky.st（開發者與 ISLE_LIVE 照 st 開）
+function isleStOpen() {
+  const s = (S && S.sky && +S.sky.st) || 0;
+  return ISLE_LIVE || (typeof isDev === 'function' && isDev()) ? s : Math.min(s, ISLE_OPEN_MAX);
+}
 const ISLE_IDS = ['P', 'R', 'W', 'B', 'S', 'M'];        // 島代號：雲港、雲朵牧場、彩虹瀑布島、風鈴島、風暴台、月光之巔（S.sky.seen 的位元順序，永遠不要改）
 const ISLE_LAYER = { SKY: 4, HEAVEN: 5, BIRD: 6 };      // 第 4 層＝空島本體、5＝空島模式的天（雲海、遠雲、月亮）、6＝俯瞰地形
 const ISLE_MASK = { ground: 1, band: 17, sky: 112, scope: 49 }; // 鏡頭 mask：地面、上升帶（0＋4）、空島模式（4＋5＋6）、望遠鏡（0＋4＋5）
@@ -334,6 +341,8 @@ function isleDraw(cam) {
 /* ---------- 玩家物理掛勾（計畫書 2.9） ---------- */
 const ISLE_MV0 = { gk: 1, ay: 0, vmin: -20, vmax: Infinity, jv: 0, noJump: false, noHold: false, airAcc: 7, spd: null, spdK: 1, ax: 0, az: 0 };
 let ISLE_GT = 0, ISLE_WASG = true;
+// 站穩後每格都更新的安全落點、每格給模組 moved() 的資料：各用同一個物件（不在每格 new；讀的人當下讀完或複製，不留參照）
+const ISLE_SAFE_O = { x: 0, z: 0, y: 0, yaw: 0 }, ISLE_MV_INFO = { landed: false, vy0: 0, surf: null, y0: 0 };
 function isleMoveBegin(dt) {
   try {
     ISLE.high = !CV.c && !inCity() && P.y - H(P.x, P.z) > ISLE_HIGH;
@@ -348,9 +357,9 @@ function isleMoveEnd(dt, vy0) {
     const landed = P.ground && !ISLE_WASG; ISLE_WASG = P.ground;
     const tag = P.surf && P.surf.isle, id = tag && isleIdOf(tag);
     if (id) ISLE.cur = id;
-    if (P.ground && tag) { ISLE_GT += dt; if (ISLE_GT >= ISLE_SAFE_T) { ISLE.safe = { x: +P.x.toFixed(2), z: +P.z.toFixed(2), y: +P.y.toFixed(2), yaw: +P.yaw.toFixed(3) }; if (id && S.sky) { ISLE.at = id; S.sky.at = id; S.sky.seen |= 1 << ISLE_IDS.indexOf(id); } } }
+    if (P.ground && tag) { ISLE_GT += dt; if (ISLE_GT >= ISLE_SAFE_T) { const o = ISLE_SAFE_O; o.x = Math.round(P.x * 100) / 100; o.z = Math.round(P.z * 100) / 100; o.y = Math.round(P.y * 100) / 100; o.yaw = Math.round(P.yaw * 1000) / 1000; ISLE.safe = o; if (id && S.sky) { ISLE.at = id; S.sky.at = id; S.sky.seen |= 1 << ISLE_IDS.indexOf(id); } } }
     else ISLE_GT = 0;
-    const info = { landed, vy0, surf: P.surf, y0: P.y };
+    const info = ISLE_MV_INFO; info.landed = landed; info.vy0 = vy0; info.surf = P.surf; info.y0 = P.y;
     for (const m of ISLE_MODS) if (m.moved) { try { m.moved(info, dt); } catch (e) { isleErr(e, m.name + '.moved'); } }
   } catch (e) { isleErr(e, 'isleMoveEnd'); }
 }
@@ -538,7 +547,7 @@ function isleUi(k) {
     const [mod, key] = String(k || '').split(':');
     if (mod === 'core' && key === 'map') return {
       bits: S.sky ? S.sky.map : '', isles: ISLE_IDS.map(id => { const m = ISLE_MAP.isles[id]; return { id, name: m.name, c: m.c, a: m.a, open: m.open, seen: !!(S.sky && S.sky.seen & (1 << ISLE_IDS.indexOf(id))) }; }),
-      bridges: Object.entries(ISLE_MAP.bridges).map(([id, b]) => ({ id, pts: b.pts.map(p => [p[0], p[1]]), done: (S.sky && S.sky.st || 0) >= b.open })),
+      bridges: Object.entries(ISLE_MAP.bridges).map(([id, b]) => ({ id, pts: b.pts.map(p => [p[0], p[1]]), done: isleStOpen() >= b.open })),
       me: P ? { x: +P.x.toFixed(1), z: +P.z.toFixed(1), yaw: +P.yaw.toFixed(2), on: ISLE.on } : null,
     };
     if (mod === 'core' && key === 'equip') return Object.keys(ISLE_OWN).filter(o => S.own[o] || (S.sky && S.sky.st >= 1)).map(o => ({ k: o, has: !!S.own[o], where: ISLE_OWN[o].cloud ? '雲港的雲朵商店' : '大城市' }));

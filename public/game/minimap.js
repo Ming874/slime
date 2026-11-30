@@ -9,7 +9,8 @@
    - 底圖開機後趁閒置一段一段畫好（不卡）；之後每格只畫玩家附近那一圈與圖示（MM.ms 是每格花的時間）。走過的範圍有新的格子時，只重算那幾格附近
    - 大城市：街道、店家、廣場、公園、隧道的平面圖；山洞裡：地圖淡掉、寫「山洞裡」，只清楚畫出正在走的這條洞；空島上：筆記本空島頁那張
      （IslePages.tsx 的 skyMapDraw，經 BigMap.tsx 登記的 window.SlimeSkyPaper）
-   - 讓位：工作站、筆記本、背包、手上的紙、對話、搭車、開場、主選單時淡出
+   - 讓位：工作站、筆記本、背包、手上的紙、對話、搭車、開場、主選單時淡出。手機上放不下（目標便條展開著）或在設定裡收起時，折成一枚「地圖」小圓（mmMini），
+     點它照樣攤開大地圖（觸控沒有 M 鍵，地圖的入口不能不見）
    - 大地圖：M（觸控：點小地圖）從小地圖的位置攤開；M／Esc／點外面收回。不開 GUI、世界照樣在動，只是玩家停下腳步、滑鼠放開好拖曳地圖。
      地圖不再是筆記本的一頁（Esc 筆記本、背包都不再放地圖）；以前地圖頁的內容（走過幾成、地標、小秘密、空島那一面）都在大地圖裡
    這個檔案在 game.js 之前載入：最上層只放資料與函式，game.js 的全域（W、P、S、GUI、K、NMAP…）都在函式被呼叫時才讀；開機等 slime:ready。
@@ -44,6 +45,8 @@ function mmPref(save) {
     if (save) localStorage.setItem('slime_minimap', JSON.stringify({ north: MM.north, hide: MM.hide }));
     else { const o = JSON.parse(localStorage.getItem('slime_minimap') || '{}'); MM.north = !!o.north; MM.hide = !!o.hide; }
   } catch (e) { }
+  // body.mmhid：收起小地圖（桌機矮視窗的體溫條看這個決定放不放在小地圖上面，minimap.css）
+  document.body.classList.toggle('mmhid', MM.hide);
 }
 
 /* ---------- 開機：建 DOM、等 map.js 把淡彩與線稿算好，再一段一段畫底圖 ---------- */
@@ -51,7 +54,8 @@ function mmInit() {
   if (MM.el || !document.getElementById('hud')) return;
   mmPref();
   const el = document.createElement('div'); el.id = 'mmap'; el.className = 'off';
-  el.innerHTML = '<div class="mm-disc"><canvas></canvas></div><i class="mm-nr" aria-hidden="true"><i class="mm-n">北</i></i><b class="mm-tag" aria-hidden="true"></b>';
+  // .mm-fold、.mm-lbl：折成小圓（mmMini）時的那張折起來的地圖與「地圖」小字牌，平常是透明的
+  el.innerHTML = '<div class="mm-disc"><canvas></canvas><i class="mm-fold" aria-hidden="true"></i></div><i class="mm-nr" aria-hidden="true"><i class="mm-n">北</i></i><b class="mm-tag" aria-hidden="true"></b><b class="mm-lbl" aria-hidden="true">地圖</b>';
   el.setAttribute('role', 'button'); el.setAttribute('aria-label', '小地圖：點一下攤開大地圖（M）');
   document.getElementById('hud').appendChild(el);
   MM.el = el; MM.cv = el.querySelector('canvas'); MM.g = MM.cv.getContext('2d'); MM.nEl = el.querySelector('.mm-nr'); MM.tagEl = el.querySelector('.mm-tag');
@@ -65,29 +69,90 @@ function mmInit() {
   bm.addEventListener('pointerdown', e => { if (MM.big && !e.target.closest('.bm-sheet')) { e.preventDefault(); bmClose(); } });
   mmSize(); addEventListener('resize', () => { MM.plT = 0; mmSize(); });
   // 大小滑完（手機上 mmPlace 換了大小）再照新的大小重配畫布，不然滑的時候一直重配
-  el.addEventListener('transitionend', e => { if (e.target === el && e.propertyName === 'width') { mmSize(); MM.sig = ''; } });
+  // 折成小圓時不重配（mmPlace 的 put）：留著原本的解析度
+  el.addEventListener('transitionend', e => { if (e.target === el && e.propertyName === 'width' && !MM.mini) { mmSize(); MM.sig = ''; } });
   mmWatch();
   mmBuild();
   requestAnimationFrame(mmFrame);
 }
 // 觸控：小地圖放在左上的小牌與目標便條下面、搖桿（休息的位置與觸控區：畫面左下 45%×60%）上面；放不下就縮小（最小 60 px）。
 // 直拿：放在右邊、指南針與時鐘條的下面。目標便條、小牌一變（mmWatch）下一格就量；平常每半秒保險量一次；位置變了才改 CSS 變數（CSS 讓它滑過去）
+// 連 60 px 都放不下（橫拿的手機、目標便條展開著）或在設定裡收起小地圖：折成一枚小圓（mmMini），點它照樣攤開大地圖——觸控沒有 M 鍵，地圖的入口不能不見
+const MM_MINI = 44;
 function mmPlace() {
   if (!MM.el) return;
-  if (!TOUCH) { if (MM.plK) { MM.plK = ''; MM.el.style.removeProperty('--mmY'); MM.el.style.removeProperty('--mm'); mmSize(); } return; } // 換回滑鼠鍵盤：用桌機的位置
+  // 換回滑鼠鍵盤：用桌機的位置
+  if (!TOUCH) { mmMini(false); if (MM.plK) { MM.plK = ''; for (const v of ['--mmX', '--mmY', '--mm']) MM.el.style.removeProperty(v); mmSize(); } return; }
   const now = performance.now(); if (now - (MM.plT || 0) < 500) return; MM.plT = now; if (MM.watch) MM.watch(); // 時鐘條是 game.js 之後才建的：補掛
-  const vis = q => { const e = document.querySelector(q); if (!e || e.offsetParent === null) return null; const r = e.getBoundingClientRect(); return r.width && r.height ? r : null; };
-  const st = vis('#stats'), ob = vis('#objective'), jb = vis('#joyBase'), H = innerHeight;
-  if (innerWidth < 641) { // 直拿：指南針、時鐘條的下緣再往下 16 px（上面留給「北」的小牌）；大小照 CSS
-    const cm = vis('#compass'), ck = vis('#dnClock'), top = Math.max(cm ? cm.bottom : 118, ck ? ck.bottom : 0) + 16, key = `p${Math.round(top)}`;
-    if (key !== MM.plK) { MM.plK = key; MM.el.style.setProperty('--mmY', `${Math.round(top)}px`); MM.el.style.removeProperty('--mm'); } else mmSize();
-    return;
+  const vis = mmRect, st = vis('#stats'), ob = vis('#objective'), jb = vis('#joyBase'), H = innerHeight;
+  const put = (key, x, y, sz) => {
+    if (key === MM.plK) { if (!MM.mini) mmSize(); return; } MM.plK = key;
+    if (x == null) MM.el.style.removeProperty('--mmX'); else MM.el.style.setProperty('--mmX', `${Math.round(x)}px`);
+    MM.el.style.setProperty('--mmY', `${Math.round(y)}px`);
+    if (sz == null) MM.el.style.removeProperty('--mm'); else MM.el.style.setProperty('--mm', `${Math.round(sz)}px`);
+    // 折成小圓時畫布不跟著縮：留著原本的解析度與畫好的圖，攤回來的時候馬上是清楚的
+    if (!MM.mini) mmSize();
+  };
+  // 直拿：指南針、時鐘條的下緣再往下 16 px（上面留給「北」的小牌）；大小照 CSS，收起來時就地折成小圓
+  if (innerWidth < 641) {
+    mmMini(MM.hide); MM.miniIn = MM.hide;
+    const cm = vis('#compass'), ck = vis('#dnClock'), top = Math.max(cm ? cm.bottom : 118, ck ? ck.bottom : 0) + 16;
+    return put(`p${Math.round(top)}|${MM.hide ? 1 : 0}`, null, top, MM.hide ? MM_MINI : null);
   }
-  const top = Math.max(st ? st.bottom : 40, ob && ob.left < 160 ? ob.bottom : 0) + 16; // 上面留給「北」的小牌（凸出 14 px）
+  // base：錢的小牌與目標便條的下緣；小地圖再往下 16 px（上面留給「北」的小牌，凸出 14 px）
+  const base = Math.max(st ? st.bottom : 40, ob && ob.left < 160 ? ob.bottom : 0), top = base + 16;
   const floor = Math.min(H * .4 + 26, jb ? jb.top - 6 : H); // 搖桿觸控區的上緣（畫面 40%）往下一點點也還好：小地圖自己接住點擊，不會變成搖桿
-  const sz = Math.round(Math.max(60, Math.min(104, floor - top - 12)));
-  const key = `${Math.round(top)}|${sz}`; if (key === MM.plK) return mmSize(); MM.plK = key; // 沒變：順便確認畫布跟上了 CSS 的大小（滑動被打斷時 transitionend 不會來）
-  MM.el.style.setProperty('--mmY', `${Math.round(top)}px`); MM.el.style.setProperty('--mm', `${sz}px`); mmSize();
+  // 下緣再留 12 px：「北」的小牌轉到下面時凸出來的那一截，不碰到搖桿底座
+  const room = floor - top - 12;
+  if (room >= 60 && !MM.hide) {
+    mmMini(false);
+    const sz = Math.min(104, room);
+    return put(`${Math.round(top)}|${Math.round(sz)}`, null, top, sz);
+  }
+  // 小圓沒有「北」的小牌，離便條 8 px 就好；左邊放得下（連下緣凸出 11 px 的「地圖」小字牌，不超過搖桿底座上面 6 px）＝就在原來的位置折小；
+  // 放不下（便條展開成好幾行）＝滑到目標便條右邊，不壓在搖桿上
+  const mt = base + 8; MM.miniIn = mt + MM_MINI + 11 <= floor; mmMini(true);
+  if (MM.miniIn) return put(`m${Math.round(mt)}`, null, mt, MM_MINI);
+  const [x, y] = mmMiniAt(st, ob, floor);
+  put(`m${x}|${y}`, x, y, MM_MINI);
+}
+// 量畫面上的 HUD 元件（沒顯示、沒大小就是 null）
+function mmRect(q) { const e = document.querySelector(q); if (!e || e.offsetParent === null) return null; const r = e.getBoundingClientRect(); return r.width && r.height ? r : null; }
+// 小圓滑到哪裡：目標便條（或錢的小牌）右邊、和它的上緣對齊；碰到錢的小牌、指南針、方位、時鐘條、右上的按鈕就往下移到它們下面。
+// 間隔各留 10 px（小圓外圈的奶油邊凸出 4.5 px，看起來還有 5 px 以上的縫）；「地圖」小字牌掛在小圓下緣、凸出 11 px，也算進去
+function mmMiniAt(st, ob, floor) {
+  const S = MM_MINI, g = 10, avoid = ['#stats', '#compass', '#cmpDeg', '#dnClock', '#topbtns'].map(mmRect).filter(Boolean);
+  const host = ob && ob.left < 160 ? ob : st;
+  let x = host ? host.right + g + 2 : 14, y = host ? host.top : 52;
+  for (let i = 0; i < 6; i++) {
+    const hit = avoid.filter(r => x < r.right + g && x + S > r.left - g && y < r.bottom + g && y + S + 11 > r.top - g); if (!hit.length) break;
+    y = Math.max(...hit.map(r => r.bottom)) + g + 2;
+  }
+  // 右邊擠不下（很窄的橫拿）或被推到搖桿觸控區裡：退回左邊、便條下面（小圓自己接住點擊，不會變成搖桿）
+  if (x + S > innerWidth - 12 || y + S > floor + 24) { x = 14; y = Math.max(st ? st.bottom : 40, ob && ob.left < 160 ? ob.bottom : 0) + 8; }
+  return [Math.round(x), Math.round(y)];
+}
+// 折成小圓（minimap.css 的 #mmap.mini：畫布淡掉、換成折起來的地圖圖示＋「地圖」小字牌，大小與位置用 CSS 滑過去）；攤回來時重畫一次
+function mmMini(on) {
+  if (!MM.el || on === !!MM.mini) return; MM.mini = on; MM.el.classList.toggle('mini', on);
+  if (!on) { MM.sig = ''; MM.miniIn = false; }
+}
+// 手機橫拿（寬 641 以上，小地圖在左上）：雪原的體溫條改成橫的一條，貼在小地圖（或就地折成的小圓）右邊、和它的中心同高；小圓滑到便條右邊時貼左邊、目標便條下面。
+// 以前直的條子從小地圖底下穿過去（「體溫」兩個字落在圓裡），矮的畫面上又壓在左下的搖桿上。位置給 #hud 的 --wmX／--wmY（minimap.css 的 body.touch #warm）。
+// 只在雪原（#warm 顯示）時量；工作站、大地圖開著時不量，留著上一次的位置
+function mmWarm(show) {
+  const w = document.getElementById('warm'), hud = document.getElementById('hud');
+  if (!TOUCH || innerWidth < 641 || !w || w.hidden || !hud || !MM.el || GUI.kind || MM.big) return;
+  const now = performance.now(); if (now - (MM.wmT || 0) < 200) return; MM.wmT = now;
+  const st = mmRect('#stats'), ob = mmRect('#objective'); if (!st && !ob) return;
+  // base：錢的小牌與目標便條的下緣（和 mmPlace 同一個量法）；小地圖的上緣是 base + 16
+  const base = Math.max(st ? st.bottom : 40, ob && ob.left < 160 ? ob.bottom : 0);
+  const mm = show && (!MM.mini || MM.miniIn) ? parseFloat(MM.el.style.getPropertyValue('--mm')) || MM.el.offsetWidth : 0;
+  const my = parseFloat(MM.el.style.getPropertyValue('--mmY')) || base + 16;
+  // 橫條的中心：有小地圖＝小地圖右邊 20 px（「北」的小牌轉到右邊時凸出 12 px；小圓沒有「北」，留 14 px）、小地圖的中心高度；沒有＝貼左邊、便條下緣往下 22 px（進雪原的小紙條比橫條高，斜貼時上緣不碰到便條）
+  const x = mm ? mm + (MM.mini ? 14 : 20) : 0, y = mm ? my + mm / 2 : base + 22;
+  const key = `${Math.round(x)}|${Math.round(y)}`; if (key === MM.wmK) return; MM.wmK = key;
+  hud.style.setProperty('--wmX', `${Math.round(x)}px`); hud.style.setProperty('--wmY', `${Math.round(y)}px`);
 }
 // 手機：目標便條、錢的小牌、指南針、時鐘條的大小或顯示一變，下一格就重新量位置（不等半秒，不會和便條疊在一起）
 function mmWatch() {
@@ -220,7 +285,8 @@ function mmCityPois() {
 function mmMode() { return ISLE.on ? 'sky' : inCity() ? 'city' : (typeof CV !== 'undefined' && CV.c) ? 'cave' : 'valley'; }
 // 什麼時候讓位：介面（工作站、筆記本、背包、手上的紙）、對話、搭車（計程車、熱氣球）、開場、主選單、大地圖攤開著
 function mmShow() {
-  return !!(W.ready && P && !TITLE.on && !INTRO.on && !GUI.kind && !RIDE.on && !(typeof TK !== 'undefined' && TK.on) && !MM.big && !MM.hide && MM.step < 0 && $('#modal').hidden);
+  // 收起小地圖：桌機整個收起來（按 M 照樣攤開）；觸控沒有 M 鍵，折成小圓留著（mmPlace）
+  return !!(W.ready && P && !TITLE.on && !INTRO.on && !GUI.kind && !RIDE.on && !(typeof TK !== 'undefined' && TK.on) && !MM.big && !(MM.hide && !TOUCH) && MM.step < 0 && $('#modal').hidden);
 }
 function mmFrame() {
   requestAnimationFrame(mmFrame);
@@ -235,14 +301,20 @@ function mmTick() {
     else if (performance.now() - MM.bT > 300) { MM.bT = performance.now(); ui('bigmap'); }
   }
   const show = mmShow(); if (show) mmPlace();
+  // 雪原的體溫條跟著小地圖的位置（小地圖收起來時也要量）
+  if (show || MM.hide) mmWarm(show);
   if (show !== MM.on) { MM.on = show; MM.el.classList.toggle('off', !show); document.body.classList.toggle('mmon', show); if (show) { mmSize(); MM.sig = ''; } }
   if (!show) return;
+  // 折成小圓的時候看不到地圖，不用重畫
+  if (MM.mini) return;
   const mode = mmMode(); if (mode !== MM.mode) { MM.mode = mode; MM.sig = ''; MM.el.dataset.mode = mode; }
   if (mode === 'valley' || mode === 'cave') mmFogSync();
   if (mode === 'sky' && performance.now() - MM.skyT > 1000) { MM.skyT = performance.now(); mmSkySync(); }
   // 什麼都沒變（站著不動、沒轉頭、其他玩家也沒動）就不重畫
-  const o = W.obj, pl = NET.on ? NET.players.size : 0, sig = `${mode}|${(P.x * 8) | 0}|${(P.z * 8) | 0}|${MM.north ? 0 : (P.yaw * 300) | 0}|${o && o.x != null ? ((o.x * 2) | 0) + ',' + ((o.z * 2) | 0) : ''}|${MM.fogS}|${MM.D}|${pl}|${MM.skyT}`;
-  if (sig === MM.sig && !pl && !MM.anim) return; MM.sig = sig; MM.anim = false;
+  // 其他玩家：人數＋每個人量化到 0.25 m 的位置（與在不在空島）混成一個數字，房裡有人但大家都站著時也不每格重畫
+  let pl = 0; if (NET.on) { pl = NET.players.size; for (const q of NET.players.values()) if (q) pl = (Math.imul(pl, 31) + Math.imul((q.x * 4) | 0, 7919) + ((q.z * 4) | 0) + (q.y > 90 ? 104729 : 0)) | 0; }
+  const o = W.obj, sig = `${mode}|${(P.x * 8) | 0}|${(P.z * 8) | 0}|${MM.north ? 0 : (P.yaw * 300) | 0}|${o && o.x != null ? ((o.x * 2) | 0) + ',' + ((o.z * 2) | 0) : ''}|${MM.fogS}|${MM.D}|${pl}|${MM.skyT}`;
+  if (sig === MM.sig && !MM.anim) return; MM.sig = sig; MM.anim = false;
   mmDraw(mode);
 }
 // 空島：請 React 用筆記本空島頁的畫法畫一張（簽名沒變它就不重畫）
@@ -308,10 +380,13 @@ function mmDraw(mode) {
   const na = Math.round(rot * 1000) / 1000; if (MM.nA !== na) { MM.nA = na; MM.nEl.style.setProperty('--a', `${na}rad`); }
   if (tag !== MM.tag) { MM.tag = tag; MM.tagEl.textContent = tag; MM.el.classList.toggle('tagged', !!tag); }
 }
-// 目前目標在哪裡（'valley'／'city'／'sky'）：目標只有 x、z，空島和月光谷用同一套座標，所以人在空島上時，
+// 目前目標在哪裡（'valley'／'city'／'sky'）：空島和月光谷用同一套座標。目標有高度（y）時照高度分——熱氣球的路線（sky-ride.js 的 route）
+// 把目標換成雲港碼頭時會給 y，和其他玩家的圓點同一條線（90 m 以上是空島）；沒有高度時，人在空島上、
 // 是空島任務給的目標（sky-quest.js 的 isleObjective）才算在島上；半秒問一次
 function mmObjRealm() {
-  const o = W.obj; if (!o || o.x == null) return ''; if (o.x > 1500) return 'city'; if (!ISLE.on) return 'valley';
+  const o = W.obj; if (!o || o.x == null) return ''; if (o.x > 1500) return 'city';
+  if (o.y != null) return o.y > 90 ? 'sky' : 'valley';
+  if (!ISLE.on) return 'valley';
   const now = performance.now(); if (MM.orO === o && now - MM.orT < 500) return MM.or;
   let r = 'valley'; try { const so = typeof isleObjective === 'function' ? isleObjective(true) : null; if (so && so.t === o.t) r = 'sky'; } catch (e) { }
   MM.orO = o; MM.orT = now; return (MM.or = r);
@@ -385,7 +460,7 @@ function mmMe(g, r, dpr, rot) {
 // （看過的島：墨線；還沒看過的：鉛筆虛線；通了的橋：紙色橋面＋墨線；還沒通的：灰虛線）。崖壁步道、登頂石階是島上的小徑，紙上已經有，不描
 function mmSkyInk(g, s, dpr) {
   if (typeof ISLE_MAP === 'undefined' || typeof ISLE_IDS === 'undefined') return;
-  const st = (S.sky && S.sky.st) || 0, seen = (S.sky && S.sky.seen) || 0, u = dpr / s;
+  const st = isleStOpen(), seen = (S.sky && S.sky.seen) || 0, u = dpr / s;
   g.lineCap = g.lineJoin = 'round';
   ISLE_IDS.forEach((id, n) => {
     const i = ISLE_MAP.isles[id]; if (!i) return; const ok = seen & (1 << n);
@@ -416,7 +491,7 @@ function mmSpline(pts) {
 }
 // 空島：React 還沒登記畫法時，照 ISLE_MAP 畫幾個淡淡的橢圓（島）與線（橋）
 function mmSkyFallback(g, s) {
-  if (typeof ISLE_MAP === 'undefined') return; const st = (S.sky && S.sky.st) || 0;
+  if (typeof ISLE_MAP === 'undefined') return; const st = isleStOpen();
   g.fillStyle = '#e8eef6'; g.fillRect(P.x - 200, P.z - 200, 400, 400);
   for (const k in ISLE_MAP.isles) { const i = ISLE_MAP.isles[k]; g.fillStyle = i.open <= Math.max(1, st) ? '#f6f1e4' : 'rgba(246,241,228,.5)'; g.strokeStyle = 'rgba(84,70,58,.6)'; g.lineWidth = 1.6 / s; g.beginPath(); g.ellipse(i.c[0], i.c[1], i.a[0], i.a[1], 0, 0, Math.PI * 2); g.fill(); g.stroke(); }
   for (const k in ISLE_MAP.bridges) { const b = ISLE_MAP.bridges[k]; g.strokeStyle = b.open <= st ? 'rgba(84,70,58,.8)' : 'rgba(148,163,184,.8)'; g.setLineDash(b.open <= st ? [] : [2 / s, 3 / s]); g.lineWidth = 2 / s; g.beginPath(); b.pts.forEach(([x, z], n) => n ? g.lineTo(x, z) : g.moveTo(x, z)); g.stroke(); g.setLineDash([]); }
@@ -448,7 +523,7 @@ function bmOpen(face) {
 function bmFrom() {
   const sh = MM.bm && MM.bm.querySelector('.bm-sheet'); if (!sh) return;
   // 紙的版面位置（offset 不含 transform：收起來的時候量也準）；小地圖讓位（淡出）時位置還在，收起來（不顯示）時從角落
-  const a = MM.el && !MM.hide ? MM.el.querySelector('.mm-disc').getBoundingClientRect() : null, w = sh.offsetWidth, h = sh.offsetHeight; if (!w) return;
+  const a = MM.el && (!MM.hide || TOUCH) ? MM.el.querySelector('.mm-disc').getBoundingClientRect() : null, w = sh.offsetWidth, h = sh.offsetHeight; if (!w) return;
   const ok = a && a.width > 0, ax = ok ? a.left + a.width / 2 : (TOUCH ? 70 : 100), ay = ok ? a.top + a.height / 2 : (TOUCH ? 70 : innerHeight - 100), as = ok ? a.width : 110;
   const sc = Math.max(.05, as / (.72 * Math.sqrt((w * w + h * h) / 2))); // 收起來時紙被裁成 circle(36%)：縮到和小地圖一樣大
   sh.style.setProperty('--fx', `${Math.round(ax - (sh.offsetLeft + w / 2))}px`); sh.style.setProperty('--fy', `${Math.round(ay - (sh.offsetTop + h / 2))}px`); sh.style.setProperty('--fs', sc.toFixed(3));
@@ -530,7 +605,7 @@ window.SlimeMap = {
   open: f => bmOpen(f), close: () => bmClose(),
   setFace: f => { if (bmFaces().includes(f) && f !== MM.face) { MM.face = f; NMAP.seq++; try { sfx.paper('flip'); } catch (e) { } ui('bigmap'); } },
   setNorth: v => { MM.north = !!v; mmPref(true); MM.sig = ''; ui('bigmap'); },
-  setHide: v => { MM.hide = !!v; mmPref(true); ui('bigmap'); },
+  setHide: v => { MM.hide = !!v; mmPref(true); MM.plT = 0; ui('bigmap'); },
   stats: () => ({ ms: MM.ms, avg: MM.msN ? MM.msSum / MM.msN : 0, max: MM.msMax, n: MM.msN, step: MM.step, on: MM.on, mode: MM.mode }),
 };
 addEventListener('slime:ready', () => { try { mmInit(); } catch (e) { console.error('小地圖', e); } });

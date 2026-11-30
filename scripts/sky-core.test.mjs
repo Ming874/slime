@@ -50,7 +50,9 @@ test('isleClean 吃 30 種壞訊息不丟例外', () => {
   assert.equal(bad.length, 30);
   for (const m of bad) { let r; assert.doesNotThrow(() => { r = K.isleClean(m); }); if (r) { assert.ok(['t', 'k', 'a', 'n', 's', 'sp', 'e', 'v', 'p', 'b'].includes(...Object.keys(r).filter(k => !['t', 'k', 'a', 'n', 's', 'sp', 'e', 'v', 'p', 'b'].includes(k)).concat('t'))); assert.ok(!/[<>]/.test(JSON.stringify(r))); } }
   const r = K.isleClean({ t: 'isle', k: 'zt', a: 1e9, s: '<b>hi</b>', v: [1e9, 0, -1e9], p: [[1, 2], [3], [9, 9], [1, 1]], extra: 1 });
-  assert.equal(r.a, 4); assert.equal(r.s, 'bhi/b'); assert.equal(JSON.stringify(r.v), "[10,0,-10]"); assert.equal(JSON.stringify(r.p), "[[1,2],[5,5]]"); // vm 裡的陣列原型不同，用 JSON 比 assert.equal(r.extra, undefined);
+  // vm 裡的陣列原型不同，用 JSON 比
+  assert.equal(r.a, 4); assert.equal(r.s, 'bhi/b'); assert.equal(JSON.stringify(r.v), "[10,0,-10]"); assert.equal(JSON.stringify(r.p), "[[1,2],[5,5]]");
+  assert.equal(r.extra, undefined);
   assert.equal(K.isleClean({ t: 'isle', k: 'nope' }), null);
   assert.equal(K.isleClean({ t: 'isle', k: '__proto__' }), null);
 });

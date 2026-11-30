@@ -92,14 +92,18 @@ body:not(.hudall) #hud #objective.mini b{margin-right:8px}
   -webkit-mask-image:none;mask-image:none}
 /* 外框是一顆完整的膠囊（描邊、糖邊都看得到）；兩端的淡出改做在裡面的刻度條上，方位與地標滑出去時慢慢淡掉 */
 #hud #cmpStrip{overflow:hidden;border-radius:inherit;-webkit-mask-image:linear-gradient(90deg,#0000 3%,#000 15%,#000 85%,#0000 97%);mask-image:linear-gradient(90deg,#0000 3%,#000 15%,#000 85%,#0000 97%)}
-#hud .cmk.dir{font:17px/1 var(--hc-hand);font-weight:700;color:var(--hc-ink);text-shadow:0 1px 0 #fff}
-#hud .cmk.dir.n{color:#b8263f;text-shadow:0 1px 0 #fff}
-#hud .cmk.dir2{font:12px/1 var(--hc-hand);color:var(--hc-ink2)}
+/* 方位字和地標小牌（「火山口」等）上下分開：小牌貼上緣 1 px、行高收一點（到 15 px 為止），方位字往下挪到 66%（從 15 px 開始），
+   兩排字不再疊在一起；萬一碰到（小店客人的小牌是 z-index 3），方位字蓋在上面，奶油色的一圈光暈讓碰到的地方也看得清 */
+#hud .cmk.dir,#hud .cmk.dir2{z-index:4;top:66%}
+#hud .cmk.pin{top:1px}
+#hud .cmk.dir{font:17px/1 var(--hc-hand);font-weight:700;color:var(--hc-ink);text-shadow:0 1px 0 #fff,0 0 3px var(--hc-paper)}
+#hud .cmk.dir.n{color:#a3233a;text-shadow:0 1px 0 #fff,0 0 3px var(--hc-paper)}
+#hud .cmk.dir2{font:12px/1 var(--hc-hand);color:var(--hc-ink2);text-shadow:0 0 3px var(--hc-paper)}
 #hud .cmk.tick{background:#6b493455}
 #hud .cmk.tick.big{background:#6b4934a0}
 #hud .cmk.pin i{box-shadow:0 0 0 1.5px var(--hc-rim),0 1px 2px #0003}
 #hud .cmk.pin b{padding:0 4px;border-radius:5px;background:#fffdf7;border:1px solid var(--hc-rimB);border-left:2.5px solid var(--pc);
-  color:var(--hc-ink);font:800 9.5px/1.4 var(--hc-font);text-shadow:none;box-shadow:0 1px 0 #c49c7166}
+  color:var(--hc-ink);font:800 9.5px/1.3 var(--hc-font);text-shadow:none;box-shadow:0 1px 0 #c49c7166}
 #hud .cmk.pin.lm b{color:var(--hc-ink2);font-weight:700;border-left-color:var(--hc-rimB)}
 #hud .cmk.pin.lm i{box-shadow:0 0 0 1.2px var(--hc-rimA)}
 #hud .cmp-mid{margin-left:-7px;border-width:0 7px;border-top:9px solid var(--hc-berry2);filter:drop-shadow(0 1px 0 #fff) drop-shadow(0 1px 1px #6b493466)}
@@ -168,6 +172,8 @@ body:not(.hudall) #hud #objective.mini b{margin-right:8px}
 #hud #hotbar .slot.sel{border-color:var(--hc-berry2);background:linear-gradient(180deg,#fffdf8,#fff3e6);transform:translateY(-2px);
   box-shadow:0 0 0 2px #fff,0 3px 0 2px #e9607f55,0 6px 12px -4px #e9607f88}
 #hud #hotbar .slot .k{left:5px;top:2px;color:#6e4f3b;font:800 10px/1.2 var(--hc-font);text-shadow:0 1px 0 #fff9}
+/* 夜晚格子的底暗一階（--hc-well）：數字也深一階，壓在格子上緣的內陰影上對比照樣在 4.5 以上（約 5.5）；選中的那格底是亮的，維持草莓色 */
+#hud:has(> #dnClock.dn-night) #hotbar .slot:not(.sel) .k{color:#5c4130}
 #hud #hotbar .slot.sel .k{color:#c2415f}
 #hud #hotbar .slot .n{right:4px;bottom:1px;color:#fff;font:900 13px/1.2 var(--hc-font);-webkit-text-stroke:3px var(--hc-ink);paint-order:stroke fill;text-shadow:none}
 #hud #hotbar .slot .gr{-webkit-text-stroke:2.5px var(--hc-ink);paint-order:stroke fill;text-shadow:none}
@@ -239,27 +245,29 @@ body:not(.hudall) #hud #objective.mini b{margin-right:8px}
    右上按鈕、指南針、時間條平常是半透明的奶油紙、細描邊、淡影，圖示稍微退色；
    滑過、按下、鍵盤焦點才變回完整的軟糖。左上的小牌已有自己的淡出規則（上面 .hchip 一節），這裡不動。
    寫在檔尾：要蓋過上面完整軟糖的 .hbtn 規則與 max-height:520px 的尺寸。 */
-#hud{--hc-q:#fffaf0b8;--hc-q2:#f6e8d1a3;--hc-qrim:#6b493440;--hc-qdrop:0 4px 10px -7px #2c170b59}
-#hud:has(> #dnClock.dn-night){--hc-q:#f6ecdcd1;--hc-q2:#e8d7bbbf;--hc-qrim:#fffaf059;--hc-qdrop:0 4px 10px -6px #00000080}
+/* --hc-qt：有一排字的膠囊（指南針、時間條、角度）用的紙，幾乎不透明：背後的山、樹、夜空透過來字就不夠清楚（WCAG 4.5）；低調只靠細描邊與淡影 */
+#hud{--hc-q:#fffaf0b8;--hc-q2:#f6e8d1a3;--hc-qt:#fffaf0f5;--hc-qt2:#f6e8d1f0;--hc-qrim:#6b493440;--hc-qdrop:0 4px 10px -7px #2c170b59}
+#hud:has(> #dnClock.dn-night){--hc-q:#f6ecdcd1;--hc-q2:#e8d7bbbf;--hc-qt:#f6ecdcf5;--hc-qt2:#e8d7bbf0;--hc-qrim:#fffaf059;--hc-qdrop:0 4px 10px -6px #00000080}
 #hud #topbtns{gap:6px}
-#hud .hbtn{height:38px;min-width:38px;padding:0 9px 0 8px;gap:6px;border-radius:12px;border:1.5px solid var(--hc-qrim);opacity:.8;
+/* 按鈕本身不再整顆變淡（字會跟著淡到看不清）：低調靠半透明的紙、細描邊與稍微退色的圖示，字照樣用深可可色 */
+#hud .hbtn{height:38px;min-width:38px;padding:0 9px 0 8px;gap:6px;border-radius:12px;border:1.5px solid var(--hc-qrim);opacity:1;
   background:linear-gradient(180deg,var(--hc-q),var(--hc-q2));box-shadow:inset 0 1px 0 #ffffff8c,0 1.5px 0 #a47a5238,var(--hc-qdrop);
   transition:transform .12s ease,box-shadow .12s ease,opacity .15s ease,background .15s ease,border-color .15s ease}
-#hud .hbtn svg{width:20px;height:20px;filter:saturate(.7)}
-#hud .hbtn .hl{font-size:12.5px;font-weight:700;color:var(--hc-ink2)}
+#hud .hbtn svg{width:20px;height:20px;filter:saturate(.7);opacity:.85}
+#hud .hbtn .hl{font-size:12.5px;font-weight:700;color:var(--hc-ink)}
 #hud .hbtn .hk{height:16px;min-width:17px;padding:0 4px;font-size:9.5px;line-height:13px;border-color:var(--hc-rimB);box-shadow:none;background:#fffdf899}
 #hud .hbtn:hover,#hud .hbtn:focus-visible{opacity:1;border-color:var(--hc-rimA);background:linear-gradient(180deg,#fffdf6,var(--hc-paper) 45%,var(--hc-paper2));
   box-shadow:inset 0 2px 0 #fff,inset 0 -3px 0 #dcbf9670,0 3px 0 var(--hc-lip),0 9px 14px -6px var(--hc-drop)}
-#hud .hbtn:hover svg,#hud .hbtn:focus-visible svg,#hud .hbtn:active svg{filter:none}
+#hud .hbtn:hover svg,#hud .hbtn:focus-visible svg,#hud .hbtn:active svg{filter:none;opacity:1}
 #hud .hbtn:hover .hl,#hud .hbtn:focus-visible .hl{color:var(--hc-ink)}
 #hud .hbtn:active{opacity:1;border-color:var(--hc-rimA);background:linear-gradient(180deg,var(--hc-paper2),var(--hc-paper))}
 #hud .hbtn.new,#hud .hbtn.got{opacity:1}
 #hud .hfree{top:calc(max(12px,env(safe-area-inset-top)) + 50px)}
-#hud #compass,#hud #dnClock,#hud .cmp-deg{background:linear-gradient(180deg,var(--hc-q),var(--hc-q2));border:1px solid var(--hc-qrim);box-shadow:inset 0 1px 0 #ffffff8c,var(--hc-qdrop)}
+#hud #compass,#hud #dnClock,#hud .cmp-deg{background:linear-gradient(180deg,var(--hc-qt),var(--hc-qt2));border:1px solid var(--hc-qrim);box-shadow:inset 0 1px 0 #ffffff8c,var(--hc-qdrop)}
 @media (max-height:520px){
   #hud .hbtn{height:34px;min-width:34px;border-radius:11px}
   body.touch #hud .hbtn{height:40px;min-width:42px}
   #hud .hbtn svg{width:19px;height:19px}
   #hud .hfree{top:calc(max(12px,env(safe-area-inset-top)) + 44px)}
 }
-@media (hover:none){#hud .hbtn:hover{opacity:.8;background:linear-gradient(180deg,var(--hc-q),var(--hc-q2));border-color:var(--hc-qrim);box-shadow:inset 0 1px 0 #ffffff8c,0 1.5px 0 #a47a5238,var(--hc-qdrop)}#hud .hbtn:hover svg{filter:saturate(.7)}#hud .hbtn:hover .hl{color:var(--hc-ink2)}}
+@media (hover:none){#hud .hbtn:hover{opacity:1;background:linear-gradient(180deg,var(--hc-q),var(--hc-q2));border-color:var(--hc-qrim);box-shadow:inset 0 1px 0 #ffffff8c,0 1.5px 0 #a47a5238,var(--hc-qdrop)}#hud .hbtn:hover svg{filter:saturate(.7);opacity:.85}#hud .hbtn:hover .hl{color:var(--hc-ink)}}

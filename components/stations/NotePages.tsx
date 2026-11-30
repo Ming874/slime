@@ -105,7 +105,8 @@ function KeyboardMap() {
 // 觸控：橫拿的手機，畫上搖桿、滑動與右下的按鈕（位置和 HUD 一樣），旁邊用號碼對照
 function TouchMap() {
   const n = (x: number, y: number, i: number) => <g className="km-num"><circle cx={x} cy={y} r="8" /><text x={x} y={y + 4}>{i}</text></g>;
-  const base: [string, string][] = [['左半邊拖曳', '走路'], ['右半邊滑動', '轉頭看；點一下東西也能用'], ['手掌', '捏史萊姆、用工作站（按住連續捏）'], ['箭頭', '跳一下'], ['閃電', '跑'], ['腳印', '躡手躡腳，怕生的史萊姆比較不會發現'], ['右上角', '背包、這本筆記本'], [typeof innerWidth !== 'undefined' && innerWidth < 641 ? '右邊的小地圖' : '左上角的小地圖', '點一下攤開大地圖']]; // 直拿時小地圖在右邊、時鐘條下面（minimap.js 的 mmPlace）
+  // 直拿時小地圖在右邊、時鐘條下面；橫拿、目標便條展開時折成小圓（minimap.js 的 mmPlace）
+  const base: [string, string][] = [['左半邊拖曳', '走路'], ['右半邊滑動', '轉頭看；點一下東西也能用'], ['手掌', '捏史萊姆、用工作站（按住連續捏）'], ['箭頭', '跳一下'], ['閃電', '跑'], ['腳印', '躡手躡腳，怕生的史萊姆比較不會發現'], ['右上角', '背包、這本筆記本'], [typeof innerWidth !== 'undefined' && innerWidth < 641 ? '右邊的小地圖' : '左上角的小地圖', '點一下攤開大地圖（放不下時折成「地圖」小圓）']];
   const sky = isleTouchRows(), bow = isleHelp().bow, rows = [...base, ...sky], bi = sky.findIndex(([a]) => a.startsWith('弓')); // 空島的幾行照號碼接在後面（有傘、有弓才有）；bi＝弓鍵那一行（手機圖上的號碼）
   return (
     <div className="km-touch">

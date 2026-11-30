@@ -7,9 +7,19 @@
 /* ---------- 小地圖：桌機左下角 ---------- */
 #mmap{--mm:clamp(128px,24vh,184px);position:absolute;left:calc(18px + env(safe-area-inset-left));bottom:calc(20px + env(safe-area-inset-bottom));width:var(--mm);height:var(--mm);
   pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent;
-  transition:opacity .35s ease,transform .35s cubic-bezier(.3,.7,.3,1),top .24s cubic-bezier(.3,.7,.3,1),width .3s cubic-bezier(.3,.7,.3,1),height .3s cubic-bezier(.3,.7,.3,1)}
+  transition:opacity .35s ease,transform .35s cubic-bezier(.3,.7,.3,1),top .24s cubic-bezier(.3,.7,.3,1),left .3s cubic-bezier(.3,.7,.3,1),width .3s cubic-bezier(.3,.7,.3,1),height .3s cubic-bezier(.3,.7,.3,1)}
 /* 手機上目標便條出現、展開時（minimap.js 的 mmPlace 馬上量），小地圖滑下去、縮小，不會硬跳 */
 #mmap.off{opacity:0;transform:scale(.9);pointer-events:none;transition-duration:.22s}
+/* 手機上放不下小地圖（橫拿、目標便條展開著）或在設定裡收起小地圖（minimap.js 的 mmMini）：折成一枚小圓——地圖淡掉、換成一張折起來的地圖，
+   下緣掛著「地圖」小字牌；大小、位置跟著 --mm／--mmX／--mmY 滑過去（觸控沒有 M 鍵，點它照樣攤開大地圖，所以不會整個不見） */
+#mmap .mm-fold{position:absolute;inset:0;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .25s ease;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M3.5 7.2L10 4.6v16.8L3.5 24z' fill='%23fffaf0'/%3E%3Cpath d='M10 4.6l8 2.6V24l-8-2.6z' fill='%23efd9b0'/%3E%3Cpath d='M18 7.2l6.5-2.6v16.8L18 24z' fill='%23fffaf0'/%3E%3Cellipse cx='6.7' cy='18.2' rx='2' ry='2.5' fill='%239fd8a6'/%3E%3Cpath d='M18.7 9.4c1.5.7 2.7-.6 5-.5v3.3c-2.3-.1-3.5 1.2-5 .5z' fill='%23a5d8f3'/%3E%3Cpath d='M5.6 11.4c2.8-1.8 4.6 3.6 7.8 2.6s3.4-2.8 6.6.6' fill='none' stroke='%23c2410c' stroke-width='1.5' stroke-linecap='round' stroke-dasharray='.1 2.6'/%3E%3Cpath d='M20.3 19.6v-6.4' stroke='%235b4636' stroke-width='1.3' stroke-linecap='round'/%3E%3Cpath d='M20.3 13.2l3.4 1.3-3.4 1.4z' fill='%23dc2626'/%3E%3Cpath d='M10 4.6v16.8M18 7.2V24' stroke='%236b4934' stroke-width='1.1' stroke-opacity='.6'/%3E%3Cpath d='M3.5 7.2L10 4.6l8 2.6 6.5-2.6v16.8L18 24l-8-2.6L3.5 24z' fill='none' stroke='%236b4934' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") 50% 54%/64% no-repeat,radial-gradient(circle at 50% 28%,#fffdf8,var(--hc-paper,#fffaf0) 45%,var(--hc-paper2,#f6e8d1));
+  box-shadow:inset 0 2px 0 #fff,inset 0 -3px 0 #dcbf9680}
+#mmap .mm-lbl{position:absolute;left:50%;bottom:-11px;transform:translateX(-50%) rotate(-3deg);padding:0 7px;border-radius:6px;background:var(--hc-paper,#fffaf0);border:1.5px solid var(--hc-rimA,#6b4934b3);
+  box-shadow:0 1.5px 0 var(--hc-lipA,#a47a52a8);font:700 11.5px/1.45 var(--hc-hand,serif);font-style:normal;color:var(--hc-ink,#4a3226);text-shadow:none;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .25s ease}
+#mmap .mm-nr{transition:opacity .2s ease}
+#mmap.mini .mm-fold,#mmap.mini .mm-lbl{opacity:1}
+#mmap.mini .mm-nr,#mmap.mini.tagged .mm-tag{opacity:0}
 #mmap .mm-disc{position:absolute;inset:0;border-radius:50%;overflow:hidden;background:#f4ecda;border:2px solid var(--hc-rim,#6b4934);
   box-shadow:0 0 0 4px var(--hc-paper,#fffaf0),0 0 0 5.5px var(--hc-rimA,#6b4934b3),0 3px 0 5.5px var(--hc-lipA,#a47a52a8),0 12px 20px 1px var(--hc-drop,#2c170b73)}
 #mmap canvas{display:block;width:100%;height:100%}
@@ -21,7 +31,7 @@ body:not(.plock):not(.touch) #mmap:hover .mm-disc{box-shadow:0 0 0 4px var(--hc-
 #mmap .mm-nr{position:absolute;inset:0;transform:rotate(var(--a,0rad));pointer-events:none}
 #mmap .mm-n{position:absolute;left:50%;top:-3px;width:22px;height:22px;margin:-11px 0 0 -11px;display:grid;place-items:center;border-radius:50%;
   background:linear-gradient(180deg,var(--hc-paper,#fffaf0),var(--hc-paper2,#f6e8d1));border:1.5px solid var(--hc-rim,#6b4934);box-shadow:0 1.5px 0 var(--hc-lipA,#a47a52a8),0 3px 6px -3px var(--hc-drop,#2c170b73);
-  color:#c2410c;font:700 12.5px/1 var(--hc-hand,serif);font-style:normal;text-shadow:none;padding-top:1px;
+  color:#a3233a;font:700 12.5px/1 var(--hc-hand,serif);font-style:normal;text-shadow:none;padding-top:1px;
   transform:rotate(calc(-1 * var(--a,0rad)))}
 /* 「山洞裡」「空島」：手寫的小字牌，貼在小地圖下緣 */
 #mmap .mm-tag{position:absolute;left:50%;bottom:-9px;transform:translateX(-50%) rotate(-3deg);padding:0 10px 1px;border-radius:7px;background:var(--hc-paper,#fffaf0);border:1.5px solid var(--hc-rimA,#6b4934b3);
@@ -35,7 +45,8 @@ body.mmon:not(.touch) #hud #log{left:calc(clamp(128px,24vh,184px) + 46px);width:
 body.mmon:not(.touch) #hud #chatBar{left:calc(clamp(128px,24vh,184px) + 46px);width:min(460px,calc(100vw - clamp(128px,24vh,184px) - 60px))}
 
 /* ---------- 手機：左上角，比較小；放在錢／粉絲小牌與目標便條的下面，左下的搖桿區（畫面下 60%）之外 ---------- */
-body.touch #mmap{--mm:clamp(76px,21vh,104px);left:calc(14px + env(safe-area-inset-left));top:var(--mmY,calc(max(12px,env(safe-area-inset-top)) + 84px));bottom:auto} /* --mmY：minimap.js 的 mmPlace 量好目標便條與搖桿之後給 */
+/* --mmY：minimap.js 的 mmPlace 量好目標便條與搖桿之後給；--mmX：折成小圓、滑到目標便條右邊時才有 */
+body.touch #mmap{--mm:clamp(76px,21vh,104px);left:var(--mmX,calc(14px + env(safe-area-inset-left)));top:var(--mmY,calc(max(12px,env(safe-area-inset-top)) + 84px));bottom:auto}
 /* 按住看全部（點指南針）時目標便條會展開：小地圖先讓開 */
 body.touch.hudall #mmap{opacity:0;pointer-events:none}
 body.touch #mmap .mm-disc{border-width:1.5px;box-shadow:0 0 0 3px var(--hc-paper,#fffaf0),0 0 0 4.5px var(--hc-rimA,#6b4934b3),0 2.5px 0 4.5px var(--hc-lipA,#a47a52a8),0 8px 14px 0 var(--hc-drop,#2c170b73)}
@@ -43,6 +54,31 @@ body.touch #mmap .mm-n{width:18px;height:18px;margin:-9px 0 0 -9px;font-size:11p
 body.touch #mmap .mm-tag{font-size:11.5px;bottom:-8px}
 /* 直拿的手機：上面排著錢、指南針、時間條、目標，小地圖改到右邊、指南針與時鐘條的下面（--mmY：mmPlace 量好給；不蓋住指南針上的地標字） */
 @media (max-width:640px){body.touch #mmap{left:auto;right:calc(14px + env(safe-area-inset-right));top:var(--mmY,calc(max(12px,env(safe-area-inset-top)) + 170px))}}
+/* 雪原的體溫條（game.js 的 warmStep；app/game.css 的 #warm）：手機橫拿時小地圖在左上，直的條子會從小地圖底下穿過去、「體溫」兩個字落在圓裡，
+   矮的畫面上又壓在左下的搖桿上。改成橫的一條，貼在小地圖（或就地折成的小圓）右邊、和它的中心同高；小圓滑到便條右邊時貼左邊、目標便條下面
+   （--wmX／--wmY：minimap.js 的 mmWarm 量好放在 #hud；warmStep 在高的畫面會直接寫 top，這裡用 !important 蓋過）。
+   條子本身照舊是直的（warmStep 改的是裡面那條的高度），轉 90 度橫放：滿的那頭在左邊；負邊距讓它在排版上只佔橫放的大小。
+   進雪原的手寫小紙條貼在橫條右邊。直拿的手機小地圖在右邊，體溫條照舊在左邊 */
+@media (min-width:641px){
+  body.touch #warm{left:calc(14px + env(safe-area-inset-left) + var(--wmX,0px));top:var(--wmY,150px)!important;bottom:auto;transform:translateY(-50%);width:auto;flex-direction:row;gap:8px;
+    transition:top .24s cubic-bezier(.3,.7,.3,1),left .3s cubic-bezier(.3,.7,.3,1)}
+  body.touch #warm .wbar{width:12px;height:92px;margin:-40px 40px;transform:rotate(90deg);flex:none}
+  body.touch #warm .wtip{left:calc(100% + 12px);top:50%;transform:translateY(-50%) rotate(-2deg);white-space:nowrap}
+  body.touch #warm .wtip::before{top:50%;margin-top:-6px}
+  /* 橫條離開了左邊，背後常常是整片雪地：「體溫」與倒數的字描深一點的邊（和起霜時 body.frosty 同一種），白底上也讀得到 */
+  body.touch #warm>b,body.touch #warm>span{text-shadow:0 0 3px #0b1626,0 1px 8px #0b1626d0}
+}
+/* 桌機（滑鼠鍵盤）的矮視窗（高 520 以下，例如筆電放大 125%）：game.css 把直的體溫條貼到左下，正好壓在左下的小地圖上（條子蓋住「北」、倒數的字落在圓裡）。
+   和手機一樣改成橫的一條，放在小地圖正上方：「北」的小牌轉到上面時凸出 14 px，再留 8 px；條子短一點（80 px），整條在小地圖右緣以內，不碰到右邊的訊息列。
+   進雪原的手寫小紙條改貼在橫條上面、箭頭朝下。看的是 body.mmhid（設定裡收起小地圖，minimap.js 的 mmPref）而不是 mmon：
+   開工作站、攤開大地圖時小地圖只是淡出，體溫條不跟著跳來跳去 */
+@media (max-height:520px) and (orientation:landscape){
+  body:not(.touch):not(.mmhid) #warm{left:calc(18px + env(safe-area-inset-left));top:auto;bottom:calc(20px + env(safe-area-inset-bottom) + clamp(128px,24vh,184px) + 22px);transform:none;width:auto;flex-direction:row;gap:8px}
+  body:not(.touch):not(.mmhid) #warm .wbar{width:12px;height:80px;margin:-34px 34px;transform:rotate(90deg);flex:none}
+  body:not(.touch):not(.mmhid) #warm .wtip{left:-4px;top:auto;bottom:calc(100% + 12px);transform:rotate(-2deg)}
+  body:not(.touch):not(.mmhid) #warm .wtip::before{left:18px;top:100%;margin-top:0;border:6px solid #0000;border-top-color:#fffaf0;border-bottom:0}
+  body:not(.touch):not(.mmhid) #warm>b,body:not(.touch):not(.mmhid) #warm>span{text-shadow:0 0 3px #0b1626,0 1px 8px #0b1626d0}
+}
 
 /* ---------- 大地圖：從小地圖攤開的一張地圖紙 ---------- */
 #bigmap{--hand:"Slime Hand","Noteworthy","Bradley Hand","Kaiti TC","BiauKai","STKaiti","DFKai-SB","標楷體","KaiTi",serif;--ink:#22314f;--ink2:#5d6880;--pen:#c2410c;
@@ -158,6 +194,11 @@ body.touch #mmap .mm-tag{font-size:11.5px;bottom:-8px}
   #bigmap .bm-goal{padding:5px 9px 6px}
   /* 觸控：紙的左右各留 40 px 看得到世界的邊，點那裡就收回（太窄的話 Chrome 的觸控校正會把這一下送給紙） */
   #bigmap .bm-sheet.touch{width:calc(100vw - 80px - env(safe-area-inset-left) - env(safe-area-inset-right))}
+}
+/* 矮的橫畫面（手機橫拿）：右邊那一列縮放、全區、找我、目標鈕放在地圖框右邊的一條紙邊上，地圖本身只到它左邊——
+   剛攤開時右邊的地名（燈塔等）不會被按鈕蓋住；地名碰到的只是地圖的邊，拖一下就看得到。按鈕最寬約 46 px，加左右各 6 px */
+@media (max-height:520px) and (min-width:641px){
+  #bigmap .bm-view{right:58px;box-shadow:1.5px 0 0 #5d688033}
 }
 /* 直拿的手機：圖例移到地圖下面 */
 @media (max-width:640px){

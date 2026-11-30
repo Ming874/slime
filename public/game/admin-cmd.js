@@ -395,6 +395,7 @@ function acmdClose() {
   if (!GUI.kind && !TITLE.on) lockMouse();
   $('#startHint').hidden = TOUCH || locked() || !!GUI.kind || TITLE.on;
 }
+// 只有 acmdOpen 用（管理員面板的「打字指令」按鈕、主控台）；遊戲中按 / 的一般玩家不會走到這裡
 function acmdNotAdmin() { if (ACMD.told) return; ACMD.told = true; toast('只有管理員可以使用指令'); }
 function acmdRun(keep) {
   const inp = ACMD.inp, line = inp.value.trim(), x = acmdCtx(line);
@@ -458,8 +459,9 @@ function acmdKeyIn(e) {
 function admCmdKey(e) {
   // 美式鍵盤的 / ；開著中文輸入法時（注音的 ㄥ、選字中的 Process）也認那顆鍵；其他排列那顆位置不是 / 就不搶
   if (!(e.key === '/' || e.code === 'NumpadDivide' || (e.code === 'Slash' && /^(Process|ㄥ|Unidentified)$/.test(e.key)))) return false;
+  // 一般玩家按 / ：當作沒這回事（不跳提示，不讓人知道有隱藏的指令；按住也不吃掉按鍵）
+  if (!isAdmin()) return false;
   if (e.repeat) return true;
-  if (!isAdmin()) { acmdNotAdmin(); return false; }
   if (GUI.kind && GUI.kind !== 'pause') return false; // 拿著紙、開著工作站時不搶；筆記本開著就收起來換成指令列
   e.preventDefault(); return acmdOpen('/');
 }

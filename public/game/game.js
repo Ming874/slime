@@ -769,7 +769,7 @@ function signHidden(s, d) { // 鏡頭到字之間有沒有擋住（工坊附近�
 function signDeclutter() {
   const cam = W.cam, pe = cam.projectionMatrix.elements, L = SDC.list, A = SDC.keep; L.length = A.length = 0;
   for (const s of W.labels) {
-    const u = s.userData; if ((u.op || 0) < .05 || !labelShown(s)) { u.hide = false; continue; }
+    const u = s.userData; if (u.off || (u.op || 0) < .05 || !labelShown(s)) { u.hide = false; continue; }
     s.getWorldPosition(SDC.v); SDC.w.copy(SDC.v).applyMatrix4(cam.matrixWorldInverse); const z = -SDC.w.z; if (z < .3) { u.hide = false; continue; }
     const cx = pe[0] * SDC.w.x / z, cy = pe[5] * SDC.w.y / z, k = u.hide ? 1.06 : 1, hw = pe[0] * s.scale.x * .47 * k / z, hh = pe[5] * s.scale.y * .44 * k / z; // 木板本身（扣掉透明的邊）；已經淡掉的放寬一點才回來，不會在邊界上閃
     if (cx + hw < -1 || cx - hw > 1 || cy + hh < -1 || cy - hh > 1) { u.hide = false; continue; }
@@ -4600,7 +4600,8 @@ function bindInput() {
     if (locked() && (S.altN || 0) < 3) { S.altN = (S.altN || 0) + 1; document.body.classList.add('althint'); clearTimeout(W.altT); W.altT = setTimeout(() => document.body.classList.remove('althint'), 8000); }
     else if (!locked()) { document.body.classList.remove('althint'); clearTimeout(W.altT); } // 放開滑鼠就收掉：第 4 次鎖定不會接著上一次還沒走完的 8 秒
     if (locked()) { W.altFree = false; restoreHint(); }
-    $('#startHint').hidden = locked() || TOUCH || !!GUI.kind || TITLE.on;
+    // 打字中（聊天列、管理員指令列借用 CHAT.open）不顯示「點擊畫面開始」：它在畫面下方，會被輸入框壓住一半
+    $('#startHint').hidden = locked() || TOUCH || !!GUI.kind || TITLE.on || CHAT.open;
     if (!locked() && GUI.kind === 'paper' && !W.unlockByUs) { W.unlockByUs = false; closeGui(); return; } // 瀏覽器用 Esc 解除鎖定：當作收起紙，不打開筆記本（點一下畫面再鎖回來）
     if (!locked() && !GUI.kind && !TOUCH && !W.unlockByUs && !TITLE.on && !CHAT.open && $('#modal').hidden) openGui('pause');
     W.unlockByUs = false;
@@ -4979,7 +4980,26 @@ function renderHotbar(force) {
   if (!force && sig === hbSig) return; hbSig = sig;
   $('#hotbar').innerHTML = Array.from({ length: 9 }, (_, i) => slotHTML(items[i], i, i === S.hb)).join('');
 }
-const held = () => invItems()[S.hb] || null;
+// 手上拿的東西：每格會被叫好幾次（vmStep、heldKey、互動提示），invItems（bagItems）每次都整個背包對帳，會新建 Map、Set、每樣東西一個物件。
+// 記下上次對帳後的格子、凝膠數量、庫存；都沒變就回上次那一個（不配置），有變才照舊對帳
+const HELD_C = { hb: -1, bag: [], gel: [], stock: [], it: null };
+function heldSame() {
+  const H = HELD_C, b = S.bag, st = S.stock;
+  if (S.hb !== H.hb || !Array.isArray(b) || !Array.isArray(st) || b.length !== H.bag.length || st.length !== H.stock.length || SPECIES.length !== H.gel.length) return false;
+  for (let i = 0; i < b.length; i++) if (b[i] !== H.bag[i]) return false;
+  for (let i = 0; i < st.length; i++) if (st[i] !== H.stock[i]) return false;
+  for (let i = 0; i < SPECIES.length; i++) if ((S.gel[SPECIES[i].id] || 0) !== H.gel[i]) return false;
+  return true;
+}
+function held() {
+  if (heldSame()) return HELD_C.it;
+  const it = invItems()[S.hb] || null, H = HELD_C, b = S.bag, st = S.stock;
+  H.hb = S.hb; H.it = it;
+  H.bag.length = b.length; for (let i = 0; i < b.length; i++) H.bag[i] = b[i];
+  H.stock.length = st.length; for (let i = 0; i < st.length; i++) H.stock[i] = st[i];
+  H.gel.length = SPECIES.length; for (let i = 0; i < SPECIES.length; i++) H.gel[i] = S.gel[SPECIES[i].id] || 0;
+  return it;
+}
 function fx3(pos, txt, color = '#fff', cls = '') {
   const q = pos.clone().project(W.cam); if (q.z > 1) return;
   const d = document.createElement('div'); d.className = 'fx ' + cls; d.textContent = txt; d.style.left = (q.x * .5 + .5) * innerWidth + 'px'; d.style.top = (-q.y * .5 + .5) * innerHeight + 'px'; d.style.color = color;
@@ -6448,7 +6468,12 @@ function admAct(k) {
   else if (cmd === 'own') { Object.keys(OWN).forEach(o => S.own[o] = true); refreshBase(); refreshCold(); toast('已取得全部設備'); }
   else if (cmd === 'zones') { devUnlockZones(); }
   else if (cmd === 'warm') { S.warm = WARM_MAX; S.frozen = false; toast('體溫回滿、解除凍僵'); }
-  else if (cmd === 'time') { const T = { day: 120, dusk: 320, night: 420, dawn: 560 }[arg]; if (arg === 'real') { W.dnOff = 0; toast('時間回到真實時間'); } else { const now = (Date.now() / 1000) % DAY_LEN; W.dnOff = T - now; toast('時間：' + DN_PHASE[arg]); } }
+  else if (cmd === 'time') {
+    // 多人房間的客人：天色跟著房主（netclock.js），撥的時間離開房間後才生效——不跳「時間：X」，只說這一句（記下 myOff，netclock 不會再說一次）
+    const guest = NET.on && !NET.host && typeof NCLK === 'object' && !NCLK.off;
+    const T = { day: 120, dusk: 320, night: 420, dawn: 560 }[arg]; if (arg === 'real') { W.dnOff = 0; if (!guest) toast('時間回到真實時間'); } else { const now = (Date.now() / 1000) % DAY_LEN; W.dnOff = T - now; if (!guest) toast('時間：' + DN_PHASE[arg]); }
+    if (guest) { NCLK.myOff = W.dnOff; toast('多人房間的天色跟著房主走；你撥的時間離開房間後才會生效'); }
+  }
   else if (cmd === 'god') return typeof godToggle === 'function' ? godToggle() : toast('上帝視角還沒載入，重新整理再試一次'); // 上帝視角（admin-god.js）：開＝收起筆記本開始飛；關＝落到腳下最近的地面
   else if (cmd === 'tp') return admTeleport(arg);
   else if (cmd === 'slimes') { const zid = inCity() ? null : domBiome(P.x, P.z); if (!zid) return toast('大城市裡沒有史萊姆'); for (let i = 0; i < 5; i++) { const a = rnd(0, PI2), r = rnd(4, 9); spawnSlime(zid, [P.x + Math.cos(a) * r, P.z + Math.sin(a) * r]); } toast('在附近生成 5 隻史萊姆'); }
@@ -6699,7 +6724,7 @@ function renderPause() { renderTop(); ui('pause'); } // 暫停選單由 React �
 const CHAT = { open: false };
 function openChat() {
   if (!NET.on || CHAT.open) return; CHAT.open = true; unlockMouse(); KEYS.clear();
-  const bar = $('#chatBar'), inp = $('#chatIn'); bar.hidden = false; inp.value = ''; setTimeout(() => inp.focus(), 30);
+  const bar = $('#chatBar'), inp = $('#chatIn'); bar.hidden = false; $('#startHint').hidden = true; inp.value = ''; setTimeout(() => inp.focus(), 30);
 }
 function closeChat() { CHAT.open = false; $('#chatBar').hidden = true; $('#chatIn').blur(); lockMouse(); $('#startHint').hidden = TOUCH || locked() || !!GUI.kind; }
 $('#chatIn').addEventListener('keydown', e => {
@@ -6724,8 +6749,9 @@ const nNum = (v, a, b, d = 0) => { v = +v; return Number.isFinite(v) ? clamp(v, 
 const nCol = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : '#22d3ee';
 const nCrack = c => Array.isArray(c) ? c.slice(0, 12).map(v => nNum(v, -1, 2)) : null;
 function nPlayer(m) {
+  // y 上限 700：管理員的上帝視角可以飛到 600 m（admin-god.js 的 GOD_LIM.y1），朋友看到的頭像不會卡在半空
   const lv = m.live && typeof m.live === 'object' && m.live.on ? { on: true, hype: Math.round(nNum(m.live.hype, 0, 100)), viewers: Math.round(nNum(m.live.viewers, 0, 1e6)), sp: SP[m.live.sp] ? m.live.sp : null } : null;
-  return { name: nStr(m.name, 12) || '玩家', color: nCol(m.color), x: nNum(m.x, -1e4, 1e4), y: nNum(m.y, -100, 500), z: nNum(m.z, -1e4, 1e4), yaw: nNum(m.yaw, -1e3, 1e3), rd: m.rd ? 1 : 0, live: lv, held: typeof m.held === 'string' && /^[pg]\d{1,2}$/.test(m.held) ? m.held : '', show: Array.isArray(m.show) ? m.show.slice(0, 4).filter(x => x && SP[x.sp]).map(x => ({ sp: x.sp, cut: CUTS[x.cut] ? x.cut : null, cr: Math.round(nNum(x.cr, 0, 100)) })) : [] };
+  return { name: nStr(m.name, 12) || '玩家', color: nCol(m.color), x: nNum(m.x, -1e4, 1e4), y: nNum(m.y, -100, 700), z: nNum(m.z, -1e4, 1e4), yaw: nNum(m.yaw, -1e3, 1e3), rd: m.rd ? 1 : 0, live: lv, held: typeof m.held === 'string' && /^[pg]\d{1,2}$/.test(m.held) ? m.held : '', show: Array.isArray(m.show) ? m.show.slice(0, 4).filter(x => x && SP[x.sp]).map(x => ({ sp: x.sp, cut: CUTS[x.cut] ? x.cut : null, cr: Math.round(nNum(x.cr, 0, 100)) })) : [] };
 }
 function nProd(p) {
   if (!p || typeof p !== 'object' || !SP[p.sp]) return null;
@@ -7069,12 +7095,13 @@ function avatarsStep(dt) {
     let d = p.yaw - a.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); a.yaw += d * k;
     const sp = Math.hypot(a.x - ox, a.z - oz) / Math.max(dt, 1e-3); a.bob += dt * (sp > .4 ? 10 : 0);
     a.g.position.set(a.x, a.y + Math.abs(Math.sin(a.bob)) * .09, a.z); a.g.rotation.y = a.yaw;
-    const live = !!(p.live && p.live.on); a.lt.visible = live; if (live) { liveName = p.name; a.lt.position.y = 2.85 + Math.sin(W.t * 3) * .06; }
+    // 頭上的 LIVE 牌子也在 W.labels 裡：只設 visible 會被招牌淡入淡出的迴圈改回可見，要用 userData.off 告訴它「本來就該藏」
+    const live = !!(p.live && p.live.on); a.lt.userData.off = !live; a.lt.visible = live; if (live) { liveName = p.name; a.lt.position.y = 2.85 + Math.sin(W.t * 3) * .06; }
     if (live && !a.wasLive) toast(`${p.name} 開始直播了！到工坊的直播台可以觀看`); a.wasLive = live;
   });
   AV.forEach((a, id) => { if (!seen.has(id)) { dropObj(a.g); AV.delete(id); } });
   if (liveName && W.liveTagName !== liveName) { if (W.liveTag) dropObj(W.liveTag); W.liveTag = textSprite('直播中：' + liveName, '#fb7185', '走近直播台即可觀看', { tag: 1 }); W.liveTag.position.set(9, WS_Y + 4.8, 3.5); W.liveTag.scale.set(3.2, 1, 1); W.scene.add(W.liveTag); W.liveTagName = liveName; }
-  if (W.liveTag) W.liveTag.visible = !!liveName; if (!liveName) W.liveTagName = null;
+  if (W.liveTag) { W.liveTag.userData.off = !liveName; W.liveTag.visible = !!liveName; } if (!liveName) W.liveTagName = null;
 }
 
 /* ---------- 直播同步：觀看、留言、斗內 ---------- */
@@ -10656,10 +10683,10 @@ function showStep(dt) {
   // 牌子：太近（2.4～5 m）淡掉；太遠也淡掉（預設 45～60 m；fog:false 的牌子原本會浮在霧裡），u.far 可以設更近（屋頂下的牌子）
   // 木頭招牌夜裡跟著暗一點、偏藍（不受光的 Sprite 原本整晚都像打著燈），字的對比夠，照樣看得清楚
   const nk = DN.night * (CV.c ? 0 : 1), wr = 1 - .34 * nk, wg = 1 - .3 * nk, wb = 1 - .14 * nk;
-  // u.op：距離決定的透明度；u.vis：疊到別的牌子、被小屋切到時淡掉（signDeclutter 每 6 格判斷一次）
+  // u.op：距離決定的透明度；u.vis：疊到別的牌子、被小屋切到時淡掉（signDeclutter 每 6 格判斷一次）；u.off：程式要它整個藏起來（朋友沒在直播時頭上的 LIVE 牌子）
   if ((W.sdN = (W.sdN || 0) + 1) % 6 === 1) signDeclutter(); else signOccStep();
   for (const s of W.labels) { s.getWorldPosition(tmpV); const u = s.userData, d = tmpV.distanceTo(W.cam.position), f = u.far || 60, op = GUI.kind === 'line' ? 0 : u.keep ? 1 : smooth(2.4, 5, d) * (1 - smooth(f * .75, f, d));
-    u.op = op; u.vis = u.vis == null ? 1 : clamp(u.vis + (u.hide ? -1 : 1) * dt * 5, 0, 1); const o = op * u.vis; s.material.opacity = o; s.visible = o > .02; if (u.wood && s.visible) s.material.color.setRGB(wr, wg, wb); }
+    u.op = op; u.vis = u.vis == null ? 1 : clamp(u.vis + (u.hide ? -1 : 1) * dt * 5, 0, 1); const o = op * u.vis; s.material.opacity = o; s.visible = o > .02 && !u.off; if (u.wood && s.visible) s.material.color.setRGB(wr, wg, wb); }
 }
 function simAim(dt) {
   stageStep(); renderCoach();
@@ -10738,7 +10765,7 @@ window.SlimeGame = {
   get S() { return S; }, get M() { return M; }, get BN() { return BN; }, get NET() { return NET; }, get trend() { return trend; },
   get invSel() { return invSel; }, get tab() { return tab; }, get kind() { return GUI.kind; }, likeT: () => W.likeT || {},
   get title() { return TITLE; }, get nb() { return NPG; }, get cf() { return CF; }, get brPick() { return BRP.k; }, get cfl() { return CFL.on ? { at: CFL.at, here: `${fmtTime(S.last)}\u00a0存檔 · ${fmt(S.money)} · 粉絲\u00a0${Math.floor(S.fans)} · 區域\u00a0${S.zones.length}/${ZONES.length}` } /* 不換行空格：窄的時候「區域」和數字不拆成兩行 */ : null; }, saves: () => savesInfo().map(e => ({ slot: e.slot, label: saveLabel(e), html: saveCardHTML(e) })), // 筆記本的其他頁與確認頁（NotePages.tsx）
-  get inCity() { return !!P && inCity(); }, get riding() { return RIDE.on; }, get rideDir() { return RIDE.on ? RIDE.dir : ''; }, saveCount: () => savesInfo().length, get isle() { return ISLE.on; }, get isleAir() { return ISLE.air; }, get isleLive() { return ISLE_LIVE; }, get isleSt() { return S.sky ? S.sky.st : 0; }, isleUi: k => isleUi(k), ISLE_IDS, /* 第 5 堂空島：介面資料（isle＝在不在空島，所以方法叫 isleUi） */ MAX_SAVES, hasSave: () => !!lsGet(SAVE_KEY) && S.seen, fmtTime, SENS_N, XP_LV,
+  get inCity() { return !!P && inCity(); }, get riding() { return RIDE.on; }, get rideDir() { return RIDE.on ? RIDE.dir : ''; }, saveCount: () => savesInfo().length, get isle() { return ISLE.on; }, get isleAir() { return ISLE.air; }, get isleLive() { return ISLE_LIVE; }, get isleSt() { return isleStOpen(); }, isleUi: k => isleUi(k), ISLE_IDS, /* 第 5 堂空島：介面資料（isle＝在不在空島，所以方法叫 isleUi） */ MAX_SAVES, hasSave: () => !!lsGet(SAVE_KEY) && S.seen, fmtTime, SENS_N, XP_LV,
   MG, STEPS, MKEY, ownAny, TOUCH, QUIRK, MASTER_N, AUTO_T,
   get L() { return L; }, get D() { return D; }, get decorSel() { return { p: decorSt.p, sel: decorSt.sel }; }, BRANCHES,
   branchReady, contractItems, shopItem, shopPrice,

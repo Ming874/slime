@@ -767,6 +767,15 @@
     if (early && Math.hypot(P.x - CX, P.z - CZ) > 30 && !(rideSave().fx & 1)) return null; // 早段（蓋過一般任務）：開張演過、或人在站台 30 m 內
     return { t: '搭熱氣球上雲港', d: '工坊東南邊的熱氣球站開張了：對著吊籃' + E_KEY() + '，飛到雲海上面的雲港。', x: CX, z: CZ, c: COL.obj, n: '熱氣球站', here: '對準吊籃' + E_KEY() + '，搭熱氣球上雲港。' };
   }
+  // 目標不在這一層時先去哪裡（計畫書 H72／§401 的最小版本；之後交給 sky-quest 擴充）：抵達判斷只比水平 8 m，
+  // 所以一定要換成同一層的點。人在島上、目標在地面 → 雲港碼頭（吊籃旁的棧橋尾端）；人在地面、目標在島上 → 熱氣球站
+  function route(o, tx, tz) {
+    if (!B.built || RR || RIDE.on || tx == null || !o) return null;
+    const sky = o.y != null && o.y > 100, add = s => (o.d ? o.d + '（' + s + '）' : s + '。');
+    if (ISLE.on && !sky) { const [x, z] = ST.pier[1]; return { x, z, y: ISLE_MAP.isles.P.y, n: '雲港碼頭', d: add('先搭熱氣球回地面'), here: '對準吊籃' + E_KEY() + '，搭熱氣球回地面。' }; }
+    if (!ISLE.on && sky && open()) return { x: CX, z: CZ, y: null, n: '熱氣球站', d: add('先搭熱氣球上雲港'), here: '對準吊籃' + E_KEY() + '，搭熱氣球上雲港。' };
+    return null;
+  }
 
   isleModule('ride', {
     order: 20,
@@ -777,6 +786,7 @@
     late() { park(); },
     busy: () => !!RR,
     objective,
+    route,
     ride: { step: rideStep, abort, home, introKind: () => null, introRoute: () => null },
     save: {
       keys: ['ride'],

@@ -237,11 +237,12 @@ html.bag-dragging,html.bag-dragging *{cursor:grabbing!important}
 #gui[data-prop="satchel"] .rx-slot.bag-wait .bag-in{opacity:0}
 #gui[data-prop="satchel"] .rx-slot.bag-land .bag-in{animation:bagLand .4s cubic-bezier(.3,1.6,.5,1)}
 @keyframes bagLand{0%{transform:scale(1.2)}45%{transform:scale(.88,.94)}100%{transform:scale(1)}}
-/* 畫面下方的快捷列（沒開背包時長按拖曳排列） */
+/* 畫面下方的快捷列（沒開背包時長按拖曳排列）。
+   選中的那一格（hud.css 的 #hud #hotbar .slot.sel）也可能同時是拖曳中的格子：多寫一條 .sel 的版本，權重比 .slot.sel 高，不靠 hud.css／bag.css 的載入順序 */
 #hud #hotbar .slot.bag-lift>:not(.k){opacity:.2}
-#hud #hotbar .slot.bag-lift{border-style:dashed;border-color:var(--hc-berry2,#e9607f)}
-#hud #hotbar .slot.bag-over{transform:scale(1.1);border-color:var(--hc-berry2,#e9607f);box-shadow:0 0 0 3px #ff8fabaa}
-#hud #hotbar .slot.bag-press{transform:scale(.92);transition:transform .26s ease-in}
+#hud #hotbar .slot.bag-lift,#hud #hotbar .slot.sel.bag-lift{border-style:dashed;border-color:var(--hc-berry2,#e9607f)}
+#hud #hotbar .slot.bag-over,#hud #hotbar .slot.sel.bag-over{transform:scale(1.1);border-color:var(--hc-berry2,#e9607f);box-shadow:0 0 0 3px #ff8fabaa}
+#hud #hotbar .slot.bag-press,#hud #hotbar .slot.sel.bag-press{transform:scale(.92);transition:transform .26s ease-in}
 #hud #hotbar .slot.bag-wait>:not(.k){opacity:0}
 #hud #hotbar .slot.bag-land{animation:bagLand .4s cubic-bezier(.3,1.6,.5,1)}
 #hud .slot.hud-ghost{border:2px solid var(--hc-honey2,#f0a93b);border-radius:11px;background:linear-gradient(180deg,#fffdf8,#fff3e6);box-shadow:0 0 0 3px #ffd36e99}
