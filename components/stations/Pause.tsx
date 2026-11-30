@@ -1,7 +1,7 @@
 'use client';
 /* 暫停選單＝手寫筆記本的一頁。按 Esc 時第一人稱的手把筆記本拿到眼前翻開（game.js 的 heldStep），這一頁的字才浮現；
    線圈、橫線、邊線與日期章在 StationLayer.tsx 與 app/stations.css，這一頁的排版在 app/menus.css。
-   左欄：回到遊戲（便利貼）、待辦（儲存、操作說明＝翻到第 1 頁、翻到地圖（下一頁，NoteMap.tsx）、回中央平地）、多人房間；右欄：我的資料（頭像、暱稱、雲端存檔）、設定（音效、靈敏度、音量、畫質）、開發者工具。
+   左欄：回到遊戲（便利貼）、待辦（儲存、操作說明＝翻到第 1 頁、回中央平地；地圖不放在筆記本裡，按 M 或點小地圖攤開）、多人房間；右欄：我的資料（頭像、暱稱、雲端存檔）、設定（音效、小地圖、靈敏度、音量、畫質）、開發者工具。
    按鈕帶 data-act 由 game.js 處理；暱稱輸入框 #acctName 給 game.js 讀。膠帶、印章、塗鴉只放在留白處，不蓋到任何字。 */
 import Icon from '@/components/admin/Icon';
 import { useState } from 'react';
@@ -13,7 +13,9 @@ export default function Pause() {
   const sync = /失敗|連不上|失效/.test(status) ? 'err' : /上傳|秒內|等待/.test(status) ? 'wait' : 'ok';
   const net = g.NET as typeof g.NET & { room?: string; host?: boolean };
   const [pick, setPick] = useState(false), av = g.AVATARS?.find((a) => a.id === S.avatar) || g.AVATARS?.[0];
-  const q = S.quality || 'auto', mv = g.mapView?.(); // 地圖那一頁的「走過幾成」
+  const q = S.quality || 'auto';
+  // 小地圖的設定（public/game/minimap.js 的 window.SlimeMap）：筆記本裡不再有地圖入口，但「顯示小地圖」關掉之後觸控玩家要有地方打開回來
+  const [, bump] = useState(0), mmp = typeof window !== 'undefined' ? window.SlimeMap : undefined;
   if (g.nb?.pg) return <NotebookPage />; // 筆記本翻到別頁：操作說明（第 1 頁的手繪鍵位圖）、刪除我的資料／登出的確認頁（NotePages.tsx）
 
   return (
@@ -27,7 +29,6 @@ export default function Pause() {
         <div className="nb-list">
           {g.cfl && <button type="button" data-act="nbPage" data-k="conflict" className="nb-cfl"><Icon name="cloudOff" /><b>雲端存檔</b><small>另一台裝置有較新的進度，選要留哪一份</small></button> /* 雲端存檔衝突還沒選（game.js 的 CFL）：翻到那一頁 */}
           <button type="button" data-act="saveNow"><Icon name="save" /><b>儲存遊戲</b><small>上次 {g.fmtTime(S.last)}</small></button>
-          <button type="button" data-act="sec" data-sec="map"><Icon name="map" /><b>翻到地圖</b><small>{mv ? `走過 ${mv.pct}%` : ''}{mv && !mv.touch ? '・M' : ''}</small></button>
           <button type="button" data-act="help"><Icon name="keyboard" /><b>操作說明</b><small>鍵盤與觸控</small></button>
           <button type="button" data-act="home" disabled={!!g.riding || !!g.isleAir}><Icon name="home" /><b>{g.isleAir ? '正在滑翔回去' : g.isle ? '搭熱氣球回中央平地' : (g.riding ? g.rideDir === 'c2v' : g.inCity) ? '搭計程車回月光谷' : '回到中央平地'}</b><small>{g.isleAir ? '撐著傘慢慢落下' : g.isle ? '從雲港的碼頭下去' : g.riding ? '已經在車上了' : g.inCity ? '直接坐進招呼站的車' : '回到入口'}</small></button>
           {user?.admin && <a href="/admin" target="_blank" rel="noopener"><Icon name="shield" /><b>管理後台</b><small>允許名單與玩家</small></a>}
@@ -84,6 +85,16 @@ export default function Pause() {
           <button type="button" data-act="sound" className={`nb-row${S.sound ? ' on' : ''}`} aria-pressed={!!S.sound}>
             <i className="nb-check" aria-hidden="true" /><b>音效</b><small>{S.sound ? '開啟' : '關閉'}</small>
           </button>
+          {mmp && (
+            <>
+              <button type="button" className={`nb-row${!mmp.hide ? ' on' : ''}`} aria-pressed={!mmp.hide} onClick={() => { mmp.setHide(!mmp.hide); bump((n) => n + 1); }}>
+                <i className="nb-check" aria-hidden="true" /><b>小地圖</b><small>{mmp.hide ? '收起來' : mmp.touch ? '點小地圖攤開大地圖' : '按 M 攤開大地圖'}</small>
+              </button>
+              <button type="button" className={`nb-row${mmp.north ? ' on' : ''}`} aria-pressed={mmp.north} onClick={() => { mmp.setNorth(!mmp.north); bump((n) => n + 1); }}>
+                <i className="nb-check" aria-hidden="true" /><b>小地圖北朝上</b><small>{mmp.north ? '北固定在上面' : '跟著我轉'}</small>
+              </button>
+            </>
+          )}
           <button type="button" data-act="sens" className="nb-row">
             <b>滑鼠靈敏度</b>
             <span className="rx-pips3" aria-hidden="true">{g.SENS_N.map((n, i) => <i key={n} className={i <= S.sens ? 'on' : ''} />)}</span>

@@ -26,6 +26,7 @@
 
 /* ---------- 常數 ---------- */
 const ISLE_LIVE = false;                                // 一般玩家看不看得到空島（M3 整合驗收通過才改 true；開發者工具不看這個）
+const ISLE_OPEN = true;                                 // 最小可玩版本：熱氣球站、雲港、雲朵牧場對一般玩家開放（主線、博物館還沒做，所以 ISLE_LIVE 仍是 false：夢想清單與「完成夢想」照舊）
 const ISLE_IDS = ['P', 'R', 'W', 'B', 'S', 'M'];        // 島代號：雲港、雲朵牧場、彩虹瀑布島、風鈴島、風暴台、月光之巔（S.sky.seen 的位元順序，永遠不要改）
 const ISLE_LAYER = { SKY: 4, HEAVEN: 5, BIRD: 6 };      // 第 4 層＝空島本體、5＝空島模式的天（雲海、遠雲、月亮）、6＝俯瞰地形
 const ISLE_MASK = { ground: 1, band: 17, sky: 112, scope: 49 }; // 鏡頭 mask：地面、上升帶（0＋4）、空島模式（4＋5＋6）、望遠鏡（0＋4＋5）

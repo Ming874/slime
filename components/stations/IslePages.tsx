@@ -534,6 +534,7 @@ export function IsleEquip() {
 export function IsleLog() {
   const g = G(); if (!skyAvail(g) || stOf(g) < 1) return null;
   const d = isleData<IsleBoardData>('quest:board'), tasks = Array.isArray(d?.tasks) ? d!.tasks : [], cur = d?.col || tasks.find((t) => t && !t.ok);
+  if (!d || !tasks.length) return null; // 任務線（sky-quest.js）還沒做：沒有工程單就不顯示（最小可玩版本）
   return (
     <div className="rx-quest isle-log">
       <b>探索日誌：空島</b>

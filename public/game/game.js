@@ -170,6 +170,7 @@ function fresh() {
     altN: 0, // 「按 Alt 放開滑鼠」提示出現過幾次（只在前 3 次鎖定滑鼠時出現）
     moon: { l: 0, b: 0 }, // 第二幕「月光回來」（story.js）：遺跡四根石柱亮了哪幾根（位元）、巨樹開過花沒
     sky: isleFresh(), // 第 5 堂空島（sky.js）：存檔根 S.sky（主筆裁定 D1）
+    bag: [], bagSort: 'kind', bagPin: false, // 背包每一格放什麼（'g:種類'／'p:捏捏 id'／null，0～8＝快捷列）、整理方式、整理時快捷列不動（bag.js）
   };
 }
 // 讀檔時修正壞掉或過舊的資料，避免任何一筆異常資料讓遊戲當掉
@@ -201,6 +202,7 @@ function sanitize(o) {
   if (s.pos && !(Number.isFinite(s.pos.x) && Number.isFinite(s.pos.z) && Number.isFinite(s.pos.yaw))) s.pos = null;
   if (!('xp' in o)) s.xp = Math.round((+o.fans || 0) * 2 + (+o.sales || 0) * 2); s.xp = Math.max(0, Math.floor(+s.xp) || 0);
   s.hb = clamp(Math.floor(+s.hb) || 0, 0, 8); s.sens = clamp(Math.floor(+s.sens) || 0, 0, 2);
+  s.bag = bagSan(o.bag); s.bagSort = bagSortOk(o.bagSort) ? o.bagSort : 'kind'; s.bagPin = !!o.bagPin; // 背包的格子排列（bag.js；舊存檔沒有＝照原本的順序排進去）
   // 已購買的設備：只保留有效項目；改版前（設備內建）的舊存檔自動補發
   const OWN_KEYS = ['slicer', 'coater', 'dryer', 'decor', 'live', 'coat', 'sword', 'bow', 'umb', ...Object.keys(ISLE_OWN)], OLD_OWN = ['slicer', 'coater', 'dryer', 'decor', 'live'];
   if (!o.own || typeof o.own !== 'object') { s.own = {}; if (o.seen && ((+o.sales || 0) > 0 || Object.values(obj(o.codex)).some(c => c && c.made > 0))) { OLD_OWN.forEach(k => s.own[k] = true); s.ownMigrated = true; } }
@@ -266,7 +268,7 @@ function saveCloud() { save(); cloud('now'); }
 const GEL_OUT = {};
 const gelOut = (sp, n) => { if (!sp) return; GEL_OUT[sp] = (GEL_OUT[sp] || 0) + n; if (GEL_OUT[sp] <= 0) delete GEL_OUT[sp]; };
 function saveJSON() { const ks = Object.keys(GEL_OUT); ks.forEach(k => S.gel[k] = (S.gel[k] || 0) + GEL_OUT[k]); try { return JSON.stringify(S); } finally { ks.forEach(k => S.gel[k] -= GEL_OUT[k]); } }
-function save() { if (NOSAVE || resetting || (window.SlimeCloud && SlimeCloud.frozen)) return; S.last = Date.now(); if (P) { const ip = RIDE.on && RIDE.safe ? null : isleSavePos(); S.pos = RIDE.on && RIDE.safe ? RIDE.safe : ip || { x: P.x, z: P.z, yaw: P.yaw, y: +P.y.toFixed(2) }; } try { localStorage.setItem(SAVE_KEY, saveJSON()); saveWarned = false; cloud(); } catch (e) { if (!saveWarned) { saveWarned = true; setTimeout(() => toast('無法儲存進度：瀏覽器的儲存空間已滿或被停用（無痕模式？）'), 0); } } } // 搭車中存安全的站位（換邊前＝上車的地方、換邊後＝目的地的下車處），重新整理不會卡在山裡
+function save() { if (NOSAVE || resetting || (window.SlimeCloud && SlimeCloud.frozen)) return; S.last = Date.now(); if (P) { const ip = RIDE.on && RIDE.safe ? null : typeof GOD !== 'undefined' && GOD.on ? godSavePos() : isleSavePos(); /* 上帝視角飛著：存腳下的落點（admin-god.js；那個檔沒載入也照常存） */ S.pos = RIDE.on && RIDE.safe ? RIDE.safe : ip || { x: P.x, z: P.z, yaw: P.yaw, y: +P.y.toFixed(2) }; } try { localStorage.setItem(SAVE_KEY, saveJSON()); saveWarned = false; cloud(); } catch (e) { if (!saveWarned) { saveWarned = true; setTimeout(() => toast('無法儲存進度：瀏覽器的儲存空間已滿或被停用（無痕模式？）'), 0); } } } // 搭車中存安全的站位（換邊前＝上車的地方、換邊後＝目的地的下車處），重新整理不會卡在山裡
 
 /* ---------- 經濟公式 ---------- */
 const trend = { sp: null };
@@ -986,9 +988,10 @@ function makeStage(cv, mode) {
    ============================================================ */
 const DAY_LEN = 600, DN = { t: 0, night: 0, dusk: 0, dawn: 0, phase: 'day', p: 0 };
 const DN_PHASE = { day: '白天', dusk: '黃昏', night: '夜晚', dawn: '黎明' };
-// 時間不存檔：同一間教室看到同一個天色，多人連線也不用同步（W.dnOff 只給測試用）
+// 時間不存檔：用真實時鐘，同一間教室看到同一個天色（W.dnOff 是開發者工具撥的時間）。
+// 多人連線時客人改用房主的時鐘與撥時（netclock.js 的 dnNow：NTP 式量測時鐘差，換基準時用幾秒的縮時接過去，不會瞬間跳）
 function dnUpdate() {
-  const t = ((Date.now() / 1000 + (W.dnOff || 0)) % DAY_LEN + DAY_LEN) % DAY_LEN, sm = x => x * x * (3 - 2 * x);
+  const t = (dnNow() % DAY_LEN + DAY_LEN) % DAY_LEN, sm = x => x * x * (3 - 2 * x);
   DN.t = t; DN.p = t / DAY_LEN;
   DN.night = t < 300 ? 0 : t < 360 ? sm((t - 300) / 60) : t < 540 ? 1 : 1 - sm((t - 540) / 60);
   DN.dusk = t >= 300 && t < 360 ? Math.sin(Math.PI * (t - 300) / 60) : 0; DN.dawn = t >= 540 ? Math.sin(Math.PI * (t - 540) / 60) : 0;
@@ -2240,10 +2243,11 @@ function buildParticles() {
   for (let i = 0; i < n; i++) { pos[i * 3] = rnd(-25, 25); pos[i * 3 + 1] = rnd(0, 14); pos[i * 3 + 2] = rnd(-25, 25); ph[i] = rnd(0, 6.28); }
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('ph', new THREE.BufferAttribute(ph, 1));
   // 每顆粒子自己的相位：螢火蟲一閃一閃（不是點光源，只是發亮的點）
-  const U = { map: { value: dotTex() }, col: { value: new THREE.Color('#fef08a') }, size: { value: .14 }, time: { value: 0 }, blink: { value: 0 }, op: { value: 1 }, scale: { value: 300 }, cabInv: { value: new THREE.Matrix4().makeTranslation(0, -1e5, 0) } };
+  const U = { map: { value: dotTex() }, col: { value: new THREE.Color('#fef08a') }, size: { value: .14 }, time: { value: 0 }, blink: { value: 0 }, op: { value: 1 }, scale: { value: 300 }, cabInv: { value: new THREE.Matrix4().makeTranslation(0, -1e5, 0) }, iglInv: { value: W.iglInv || new THREE.Matrix4().makeTranslation(0, -1e5, 0) } };
   // cabInv：月光谷計程車的反矩陣。花粉、螢火蟲跟著玩家飄，有幾顆會剛好落在車廂裡（坐在後座時浮在椅子、擋風玻璃前面）：車身範圍內的不畫
+  // iglInv：雪原冰屋的反矩陣（igloo.js）。雪花不會飄進圓頂和入口通道裡
   const mat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: 'attribute float ph; uniform float size; uniform float time; uniform float blink; uniform float scale; uniform mat4 cabInv; varying float vA; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); float b = pow(max(0.0, sin(time * 1.7 + ph * 3.0)), 3.0); vA = mix(1.0, 0.08 + b, blink); vec3 cl = (cabInv * modelMatrix * vec4(position, 1.0)).xyz; float inCab = step(abs(cl.x), 2.0) * step(abs(cl.z), 0.92) * step(-0.1, cl.y) * step(cl.y, 1.8); gl_PointSize = size * scale / -mv.z * mix(1.0, 0.7 + b * 0.6, blink) * (1.0 - inCab); gl_Position = projectionMatrix * mv; }',
+    vertexShader: 'attribute float ph; uniform float size; uniform float time; uniform float blink; uniform float scale; uniform mat4 cabInv; uniform mat4 iglInv; varying float vA; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); float b = pow(max(0.0, sin(time * 1.7 + ph * 3.0)), 3.0); vA = mix(1.0, 0.08 + b, blink); vec4 wp = modelMatrix * vec4(position, 1.0); vec3 cl = (cabInv * wp).xyz; float inCab = step(abs(cl.x), 2.0) * step(abs(cl.z), 0.92) * step(-0.1, cl.y) * step(cl.y, 1.8); vec3 il = (iglInv * wp).xyz; inCab = max(inCab, max(step(length(il + vec3(0.0, 0.05, 0.0)), 2.72), step(abs(il.x), 1.57) * step(il.y, 2.15) * step(0.0, il.z) * step(il.z, 3.52))); gl_PointSize = size * scale / -mv.z * mix(1.0, 0.7 + b * 0.6, blink) * (1.0 - inCab); gl_Position = projectionMatrix * mv; }',
     fragmentShader: 'uniform sampler2D map; uniform vec3 col; uniform float op; varying float vA; void main(){ vec4 t = texture2D(map, gl_PointCoord); gl_FragColor = vec4(col, t.a * op * vA); }' });
   const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; W.scene.add(pts); W.parts = pts;
   // 種類：[動作, 顏色, 大小, 混合, 閃爍, 不透明度]
@@ -2819,27 +2823,9 @@ function nookLake(M) {
   kt.seg(M.flat, new THREE.Vector3(hx + .9, iy + .5, hz + .45), new THREE.Vector3(hx + .1, iy + 1.35, hz + .05), .02, '#7c5a3a', 5, .012); kt.seg(M.flat, new THREE.Vector3(hx + .1, iy + 1.35, hz + .05), new THREE.Vector3(hx + .05, iy - .3, hz + .02), .004, '#e2e8f0', 3);
   kt.add(M.flat, new THREE.CylinderGeometry(.16, .13, .28, 10), '#64748b', M4(hx + 1.05, iy + .14, hz - .45)); kt.add(M.flat, new THREE.ConeGeometry(.07, .14, 4), '#fb923c', M4(hx + 1.05, iy + .32, hz - .45, 0, 0, Math.PI, 1.2, 1, .4));
   // 冰屋：雪磚一層層堆成圓頂（外面亮白、裡面點著燭光很暖），入口通道朝向湖面
-  const [ix, iz] = nw('igloo'), face = Math.atan2(cx - ix, cz - iz), gy = NOOK_DIG[7].w * K, a = kt.at(ix, iz, 0, face, gy), R = 2.7, GAP = .62; // GAP：門洞左右各留多少弧度
-  // 下面兩層在入口方向（區域 +z，SphereGeometry 的 φ＝π/2）留一個門洞；上面兩層是完整的圓頂
-  // 門洞跟著入口通道的拱形收窄：圓頂下半部切成幾圈細的環，每一圈的門洞寬度落在通道內壁與外殼之間（內壁 TW、外殼 TW＋0.3，拱心高 0.57）。
-  // 原本整片用同一個角度（GAP）挖，門洞上緣比拱頂寬，通道和圓頂接起來的地方會露出縫、看得到屋裡（破圖）
-  const TW = 1.25, TO = TW + .3, TZ = 1, TL = R - .8 + 1.6 - TZ, YA = .57; // 通道屋裡那一端一路接到圓頂上（見下面的 snap），出口位置不變
-  const wAt = (r, y) => y <= YA ? r : Math.sqrt(Math.max(0, r * r - (y - YA) ** 2)), yAt = th => R * Math.cos(th) - .05;
-  const gapOf = (t0, t1) => { const g = (wAt(TO, yAt(t0)) + wAt(TW, yAt(t1))) / 2, rr = R * Math.sin((t0 + t1) / 2); return g <= .02 ? 0 : Math.asin(Math.min(.99, g / rr)); };
-  const band = (mat, r, t0, t1, col, mir, n = 3) => { const gp = gapOf(t0, t1), g = new THREE.SphereGeometry(r, 20, n, gp ? Math.PI / 2 + gp : 0, gp ? PI2 - gp * 2 : PI2, t0, t1 - t0); a(mat, g, col, 0, -.05, 0, 0, 0, 0, mir ? -1 : 1, 1, 1); };
-  [[0, .38, 3], [.38, .76, 3], [.76, .89, 1], [.89, 1.02, 1], [1.02, 1.15, 1], [1.15, 1.29, 1], [1.29, 1.43, 1], [1.43, Math.PI / 2, 1]].forEach(([t0, t1, n]) => { band(M.soft, R, t0, t1, t0 < .38 || (t0 >= .76 && t0 < 1.15) ? '#f8fafc' : '#e6edf5', false, n); band(M.warm, R - .12, t0, t1, '#cfdbe8', true, Math.min(n, 2)); }); // 外牆＋內壁（鏡像）
-  for (let i = 0; i < 3; i++) { const th = .38 * (i + 1), gp = i === 2 ? gapOf(th - .01, th + .01) : 0; a(M.flat, new THREE.TorusGeometry(R * Math.sin(th) + .01, .025, 3, 32, gp ? PI2 - gp * 2 : PI2), '#cbd5e1', 0, R * Math.cos(th) - .05, 0, Math.PI / 2, 0, gp ? Math.PI / 2 + gp : 0); }
-  // 通道（側牆＋拱頂）：先擺到冰屋的座標，再把靠屋裡那一端的每個頂點推到圓頂的球面上（外殼貼外牆、內壁貼內壁）：
-  // 通道剛好接在圓頂上，不會有縫（看得到屋裡）、也不會有一截插進屋裡
-  const snap = (geo, rs, m) => { geo.applyMatrix4(m); const p = geo.attributes.position, mid = TZ + TL / 2; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); if (p.getZ(i) < mid) p.setZ(i, Math.sqrt(Math.max(0, rs * rs - x * x - (y + .05) ** 2))); } geo.computeVertexNormals(); return geo; };
-  [-1, 1].forEach(s => { a(M.soft, snap(new THREE.BoxGeometry(.3, .62, TL), R - .03, M4(s * (TW + .15), .26, TZ + TL / 2)), '#f1f5f9'); a(M.warm, snap(new THREE.BoxGeometry(.05, .62, TL), R - .14, M4(s * (TW - .02), .26, TZ + TL / 2)), '#cfdbe8'); });
-  a(M.soft, snap(new THREE.CylinderGeometry(TO, TO, TL, 14, 1, true, Math.PI / 2, Math.PI), R - .03, M4(0, YA, TZ + TL / 2, Math.PI / 2, 0, 0)), '#f1f5f9');
-  a(M.warm, snap(new THREE.CylinderGeometry(TW, TW, TL, 14, 1, true, Math.PI / 2, Math.PI), R - .14, M4(0, YA, TZ + TL / 2, Math.PI / 2, 0, 0, -1, 1, 1)), '#cfdbe8');
-  { // 牆壁碰撞：沒有的話走得進牆裡，鏡頭會看到牆的背面（破圖）
-    const lw = (lx, lz) => [ix + lx * Math.cos(face) + lz * Math.sin(face), iz - lx * Math.sin(face) + lz * Math.cos(face)];
-    for (let k = 0; k < 28; k++) { const t = k / 28 * PI2, off = Math.atan2(Math.sin(t), Math.cos(t)); if (Math.abs(off) < GAP + .12) continue; const [wx, wz] = lw(Math.sin(t) * (R - .06), Math.cos(t) * (R - .06)); addCol({ x: wx, z: wz, r: .32 }); }
-    for (let zz = TZ - .1; zz <= TZ + TL + .05; zz += .4) [-1, 1].forEach(s => { const [wx, wz] = lw(s * (TW + .1), zz); addCol({ x: wx, z: wz, r: .26 }); });
-  }
+  // 圓頂、入口通道、碰撞、屋裡的天花板與彎腰、雪花不進屋：見 igloo.js（門洞接縫、洞口空隙、牆腳透光、鏡頭穿牆的修法寫在那個檔頭）
+  const [ix, iz] = nw('igloo'), face = Math.atan2(cx - ix, cz - iz), gy = NOOK_DIG[7].w * K, a = kt.at(ix, iz, 0, face, gy);
+  iglooBuild(kt, M, ix, iz, face, gy);
   // 屋裡：毛毯、蓋著小被子睡覺的冰晶史萊姆、蠟燭、馬克杯
   a(M.warm, new THREE.CylinderGeometry(1.3, 1.3, .03, 18), '#c08457', 0, .02, -.2); a(M.warm, new THREE.BoxGeometry(.7, .14, .45), '#f9a8d4', -.25, .09, -.75);
   a(M.warm, new THREE.CylinderGeometry(.05, .05, .2, 8), '#fef9c3', .7, .12, -.3); a(M.lamp, new THREE.ConeGeometry(.03, .09, 6), '#fbbf24', .7, .27, -.3);
@@ -2853,7 +2839,7 @@ function nookLake(M) {
   [-1, 1].forEach(s => { s2(M.flat, new THREE.BoxGeometry(1.4, .05, .05), '#991b1b', 0, .06, s * .3); s2(M.flat, new THREE.TorusGeometry(.14, .025, 4, 8, Math.PI / 2), '#991b1b', .7, .2, s * .3); });
   [-.45, -.1, .25].forEach(px => s2(M.flat, new THREE.BoxGeometry(.24, .05, .72), '#b45309', px, .2, 0));
   s2(M.flat, new THREE.BoxGeometry(.18, .22, .18), '#334155', -.3, .35, 0); s2(M.lamp, new THREE.BoxGeometry(.12, .14, .12), '#fde68a', -.3, .36, 0);
-  { const from = new THREE.Vector3(0, 0, TZ + TL + .3).applyAxisAngle(new THREE.Vector3(0, 1, 0), face).add(new THREE.Vector3(ix, 0, iz)), to = new THREE.Vector3(hx + .7, 0, hz + .6), n = 14, dir = Math.atan2(to.x - from.x, to.z - from.z);
+  { const from = new THREE.Vector3(0, 0, IGLOO.ZM + .3).applyAxisAngle(new THREE.Vector3(0, 1, 0), face).add(new THREE.Vector3(ix, 0, iz)), to = new THREE.Vector3(hx + .7, 0, hz + .6), n = 14, dir = Math.atan2(to.x - from.x, to.z - from.z);
     for (let i = 0; i < n; i++) { const k = i / (n - 1), x = from.x + (to.x - from.x) * k + Math.cos(dir) * (i % 2 ? .13 : -.13), z = from.z + (to.z - from.z) * k - Math.sin(dir) * (i % 2 ? .13 : -.13); kt.add(M.flat, new THREE.SphereGeometry(.07, 6, 4), '#a9bfd4', M4(x, Math.max(H(x, z), iy) + .005, z, 0, dir, 0, 1, .12, 1.6)); } }
   // 雪人一家：爸爸戴高帽、媽媽戴紅毛帽，最小的那個的頭另外做（會偷偷轉頭）
   const [sx, sz] = nw('snowmen'), sf = Math.atan2(cx - sx, cz - sz), sy0 = NOOK_DIG[8].w * K;
@@ -2869,9 +2855,6 @@ function nookLake(M) {
   const head = new THREE.Mesh(nookMerge([[new THREE.SphereGeometry(.32 * s, 16, 12), '#f8fafc'], ...[-1, 1].flatMap(k => [[new THREE.SphereGeometry(.035 * s, 6, 5), '#111827', M4(k * .1 * s, .08 * s, .28 * s)], [new THREE.SphereGeometry(.05 * s, 6, 5), '#fda4af', M4(k * .19 * s, -.02 * s, .24 * s, 0, 0, 0, 1, .6, .5)]]), [new THREE.ConeGeometry(.05 * s, .28 * s, 8), '#f97316', M4(0, 0, .42 * s, Math.PI / 2)], [new THREE.SphereGeometry(.3 * s, 14, 6, 0, PI2, 0, Math.PI / 2), '#60a5fa', M4(0, .16 * s, 0)], [new THREE.TorusGeometry(.29 * s, .04 * s, 5, 16), '#93c5fd', M4(0, .17 * s, 0, Math.PI / 2)], [new THREE.SphereGeometry(.08 * s, 8, 6), '#ffffff', M4(0, .48 * s, 0)]], true), M.soft);
   head.position.set(hx2, hy2, hz2); head.rotation.y = sf; head.castShadow = !LOW; chunkObj(head, 90, false, [hx2, hz2, 1]);
   [[-1.3, .7], [0, .6], [1.1, .45]].forEach(([ox, r]) => addCol({ x: sx + Math.cos(sf) * ox, z: sz - Math.sin(sf) * ox, r }));
-  // 冰屋的牆：一圈碰撞圓，入口那一側留空；通道兩側也擋起來
-  for (let i = 0; i < 18; i++) { const b = i / 18 * PI2; if (Math.abs(wrapA(b)) < .5) continue; const lx = Math.sin(b) * (R - .1), lz = Math.cos(b) * (R - .1); addCol({ x: ix + lx * Math.cos(face) + lz * Math.sin(face), z: iz - lx * Math.sin(face) + lz * Math.cos(face), r: .4 }); }
-  [-1, 1].forEach(sg => [TZ + .3, TZ + TL - .2].forEach(lz => { const lx = sg * (TW + .2); addCol({ x: ix + lx * Math.cos(face) + lz * Math.sin(face), z: iz - lx * Math.sin(face) + lz * Math.cos(face), r: .3 }); }));
   // 冰屋裡睡午覺的冰晶史萊姆
   const nap = new THREE.Mesh(toyGeo('#bae6fd', true), M.toy), np = new THREE.Vector3(-.25, 0, -.95).applyAxisAngle(new THREE.Vector3(0, 1, 0), face);
   nap.position.set(ix + np.x, gy + .05, iz + np.z); nap.rotation.y = face; nap.scale.setScalar(.6); chunkObj(nap, 50, false, [ix, iz, 3]);
@@ -4565,7 +4548,7 @@ const locked = () => document.pointerLockElement === $('#worldCv');
 let HINT0 = '';
 function showFreeHint() { const h = $('#startHint'); if (!HINT0) HINT0 = h.innerHTML; h.innerHTML = '<b>滑鼠已解鎖（遊戲繼續進行）</b><br>按 Alt 或點擊畫面回到操控'; h.hidden = false; }
 function restoreHint() { if (HINT0) $('#startHint').innerHTML = HINT0; }
-function lockMouse() { if (TOUCH || locked() || GUI.kind || TITLE.on || CHAT.open || !$('#modal').hidden) return; try { const r = $('#worldCv').requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (e) { } }
+function lockMouse() { if (TOUCH || locked() || GUI.kind || TITLE.on || CHAT.open || !$('#modal').hidden || (typeof MM !== 'undefined' && MM.big)) return; /* MM.big：大地圖攤開著（minimap.js），滑鼠要拖地圖 */ try { const r = $('#worldCv').requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (e) { } }
 function unlockMouse() { if (locked()) { W.unlockByUs = true; document.exitPointerLock(); } }
 function bindInput() {
   const cv = $('#worldCv');
@@ -4575,18 +4558,18 @@ function bindInput() {
     if (tg.tagName === 'INPUT') { if (k !== 'Escape' || !GUI.kind) return; if (tg.type !== 'range' && tg.type !== 'checkbox') { tg.blur(); return; } }
     if (TITLE.on && TITLE.pg && k === 'Escape' && $('#modal').hidden) { tPage(TITLE.pg === 'del' ? 'saves' : TITLE.pg === 'fullDel' ? 'full' : ''); return; } // 主選單的那張紙：Esc 翻回上一頁
     if (!$('#modal').hidden || TITLE.on) return;
+    if ((e.key === '/' || k === 'Slash' || k === 'NumpadDivide') && typeof admCmdKey === 'function' && admCmdKey(e)) return; // 管理員按 /：指令列從下方滑出（admin-cmd.js）
     if (k === 'Escape') { if (GUI.kind) closeGui(); else openGui('pause'); return; }
     // Alt：暫時解鎖滑鼠但不暫停遊戲；再按一次 Alt 或點擊畫面就回到操控
     if (k === 'AltLeft' || k === 'AltRight') { e.preventDefault(); if (GUI.kind || TOUCH) return; if (locked()) { W.altFree = true; unlockMouse(); showFreeHint(); } else { W.altFree = false; lockMouse(); } return; }
     if ((k === 'KeyT' || k === 'Enter') && NET.on && !GUI.kind) { e.preventDefault(); openChat(); return; }
-    // 拿著紙按 I／Tab：先收起，收好之後打開手帳、停在剪貼區
-    if (GUI.kind === 'paper' && (k === 'KeyI' || k === 'Tab')) { e.preventDefault(); if (!e.repeat && paperArmed()) { closeGui(); setTimeout(() => { if (!GUI.kind && !TITLE.on) { W.jrTo = 'clips'; openGui('inv'); } }, PC0.end + 20); } return; }
-    // M：筆記本翻到手繪地圖（已經在看地圖就收起來；開著別的介面就換成筆記本，手上的紙與運轉中的產線除外）
-    if (k === 'KeyM' && GUI.kind !== 'paper' && !(GUI.kind === 'line' && M.active)) { e.preventDefault(); if (e.repeat) return; if (GUI.kind === 'pause') { if (tab === 'map') closeGui(); else showSec('map'); } else openGui('pause', 'map'); return; }
+    // 拿著紙按 B（I、Tab 相容）：先收起，收好之後打開背包、翻到手帳的剪貼區
+    if (GUI.kind === 'paper' && (k === 'KeyB' || k === 'KeyI' || k === 'Tab')) { e.preventDefault(); if (!e.repeat && paperArmed()) { closeGui(); setTimeout(() => { if (!GUI.kind && !TITLE.on) { W.jrTo = 'clips'; openGui('inv'); } }, PC0.end + 20); } return; }
+    // M：攤開／收回大地圖——地圖不再是筆記本的一頁，由 minimap.js 在捕獲階段處理（攤開時鍵盤只給地圖，不會傳到這裡）
     // 沒開介面時按住 Tab：HUD 全部完整顯示（5.5），放開就收；輕按（0.25 秒內放開）照舊打開手帳（在 keyup 判斷）
     if (k === 'Tab' && !GUI.kind) { e.preventDefault(); if (!e.repeat && !IN.tabT) { IN.tabT = performance.now(); hudPeek(true); } return; }
-    // Tab 在暫停選單裡留給鍵盤在按鈕之間移動
-    if (k === 'KeyI' || (k === 'Tab' && GUI.kind !== 'pause')) { e.preventDefault(); GUI.kind === 'inv' ? closeGui() : openGui('inv'); return; }
+    // B：背包（從畫面下方拿出來，bag.js）；I 是舊的按鍵、照樣能用。Tab 在暫停選單裡留給鍵盤在按鈕之間移動
+    if (k === 'KeyB' || k === 'KeyI' || (k === 'Tab' && GUI.kind !== 'pause')) { e.preventDefault(); if (e.repeat) return; GUI.kind === 'inv' ? closeGui() : openGui('inv'); return; }
     if (GUI.kind) {
       if (GUI.kind === 'paper') return paperKey(e, k);
       if (GUI.kind === 'inv' && CLIP.i >= 0 && (k === 'KeyE' || k === 'Backspace') && !e.repeat) { CLIP.i = -1; CLIP.flip = 0; ui('inv'); return; } // 剪貼區抽出來重讀的紙：E 放回
@@ -4779,6 +4762,7 @@ function tryMove(dx, dz) {
   P.x = nx; P.z = nz; P.climb = cl; return true;
 }
 function playerStep(dt) {
+  if (typeof GOD !== 'undefined' && GOD.on) return godStep(dt); // 管理員的上帝視角（admin-god.js）：自由飛行，跳過下面所有的物理與擋路；那個檔沒載入（404、快取）一般玩家照常走
   const IM = isleMoveBegin(dt); // 第 5 堂空島：這一格的物理參數（重力倍率、終端速度、外力…）；不在空島回 null，照舊
   let f = 0, s = 0;
   if (!GUI.kind) {
@@ -4910,6 +4894,7 @@ function targetLabel(t) {
     return `${key}${s.sp.name} <span style="color:${RAR[s.sp.rar].c}">${RAR[s.sp.rar].n}</span>${st}${tip}${cav}`;
   }
   if (t.type === 'avatar') { const pl = NET.players.get(t.id), h = held(); if (!pl) return ''; return h && h.t === 'gel' ? `${key}送 1 份${short(h.sp)}凝膠給 ${esc(pl.name)}` : `${esc(pl.name)}　<span style="color:var(--sub)">拿著凝膠可以送給對方</span>`; }
+  if (t.type === 'npc' && t.n.d.lbl) return key + esc(t.n.d.lbl()); // 醫院、咖啡館櫃台後面的人：「看醫生」「問今天的小訂單」
   if (t.type === 'npc') return `${key}跟 ${esc(t.n.d.name)} 聊天　<span style="color:var(--sub)">${esc(t.n.d.role)}</span>`;
   if (t.type === 'station' && t.it.id === 'bench' && W.letterObj) return key + '拿起奶奶的信';
   if (t.type === 'station' && t.it.id === 'pc' && W.brLetter) return key + '拿起桌上的信'; // 轉捩點的信（placeBranchLetter）
@@ -4977,7 +4962,8 @@ function doActAt(t) {
 /* ============================================================
    HUD：快捷列、指南針、目標、浮字
    ============================================================ */
-function invItems() { return [...SPECIES.filter(s => S.gel[s.id] > 0).map(s => ({ t: 'gel', sp: s.id, n: S.gel[s.id] })), ...S.stock.map(p => ({ t: 'prod', p }))]; }
+// 背包依格子排好的東西（bag.js 的 bagItems）：第 i 個＝第 i 格，空格是陣列的洞（[i] 是 undefined；forEach／map／filter 會跳過）；只要東西不管位置用 bagList()
+function invItems() { return bagItems(); }
 const HB_SHAPE = { star: 'M32 4 L39.5 22.5 L59 23.5 L44 36 L49 55 L32 44.5 L15 55 L20 36 L5 23.5 L24.5 22.5 Z', heart: 'M32 56 C14 44 5 33 5 23 C5 14 12 8 20 8 C25 8 29.5 11 32 16 C34.5 11 39 8 44 8 C52 8 59 14 59 23 C59 33 50 44 32 56 Z' };
 function slotHTML(it, i, sel) {
   if (!it) return `<div class="slot ${sel ? 'sel' : ''}" data-act="hb" data-i="${i}">${i < 9 ? `<span class="k">${i + 1}</span>` : ''}</div>`;
@@ -5009,7 +4995,7 @@ function coatObjective() {
   return { t: '購買保暖衣', d: '雪原在西方，往冰晶塔的方向。要先有保暖衣才能進入：搭出生點左邊的計程車到大城市，到武器店購買' + lack + '。', x: BASE.taxi[0], z: BASE.taxi[1], c: '#facc15', n: '計程車', here: '對準計程車' + E + '，前往大城市的武器店。' };
 }
 function objective() {
-  if (S.frozen) { const E = TOUCH ? '點擊' : '按 E'; return inCity() ? { t: '去醫院看醫生', d: '你凍僵了。到路北側的「醫院」，付診療費 ' + fmt(HOSPITAL_FEE) + '，醫生會讓你立刻痊癒。', x: CITY.x - 34, z: CITY.z - 13, c: '#f87171', n: '醫院', here: '對準醫院的門' + E + '，看醫生。' } : { t: '去醫院看醫生', d: '你凍僵了（發抖、行動變慢）。搭出生點左邊的計程車到大城市的醫院，付診療費 ' + fmt(HOSPITAL_FEE) + ' 看醫生就會好。', x: BASE.taxi[0], z: BASE.taxi[1], c: '#facc15', n: '計程車', here: '對準計程車' + E + '，前往大城市的醫院。' }; }
+  if (S.frozen) { const E = TOUCH ? '點擊' : '按 E'; return inCity() ? { t: '去醫院看醫生', d: '你凍僵了。到路北側的「醫院」，付診療費 ' + fmt(HOSPITAL_FEE) + '，醫生會讓你立刻痊癒。', x: CITY.x - 34, z: CITY.z - 13, c: '#f87171', n: '醫院', here: '走進醫院，對著櫃台的林醫師' + E + '，看醫生。' } : { t: '去醫院看醫生', d: '你凍僵了（發抖、行動變慢）。搭出生點左邊的計程車到大城市的醫院，付診療費 ' + fmt(HOSPITAL_FEE) + ' 看醫生就會好。', x: BASE.taxi[0], z: BASE.taxi[1], c: '#facc15', n: '計程車', here: '對準計程車' + E + '，前往大城市的醫院。' }; }
   // 轉捩點的信（checkBranch）、夢想博物館開幕的氣球（dreamPump）：人在外面時，目標列與指引標記帶你回去看
   if (!inCity() && W.brLetter) return { t: '回工坊讀奶奶的信', d: '營收和粉絲都夠多了：工作電腦的桌上多了一封蓋藍色封蠟的信。', x: BASE.pc[0], z: BASE.pc[1], c: '#93c5fd', n: '工作電腦', here: '對準工作電腦' + (TOUCH ? '點擊' : '按 E') + '，先拿起桌上的信。' };
   if (!inCity() && DREAM.wait && W.musLabel) { const mp = W.musLabel.getWorldPosition(hv1); return { t: '回展示場看看', d: '展示場的招牌換成「夢想捏捏博物館」了，回去看看。', x: mp.x, z: mp.z, c: '#fbbf24', n: '夢想捏捏博物館', quiet: 1, here: '抬頭看看招牌。' }; }
@@ -5175,7 +5161,7 @@ function renderXP() {
 // 錢、粉絲、流行的小牌（5.5）：平常淡淡的不搶畫面（game.css 的 #stats），數字一變就亮 3 秒；按住 Tab（觸控：點指南針）全部亮
 const TOPV = {};
 function renderTop() {
-  const t = trend.sp ? SP[trend.sp] : null, v = { sMoney: fmt(S.money), sFans: '粉絲 ' + Math.floor(S.fans), sTrend: t ? `流行 ${dot(t.color)}${short(trend.sp)}<span class="tx"> ×1.35</span>` : '流行 —' }; // 窄螢幕拿掉「×1.35」（game.css）
+  const t = trend.sp ? SP[trend.sp] : null, v = { sMoney: fmt(S.money), sFans: '粉絲 ' + Math.floor(S.fans), sTrend: t ? `流行 ${dot(t.color)}<span class="tn">${short(trend.sp)}</span><span class="tx"> ×1.35</span>` : '流行 —' }; // 放不下時先拿掉「×1.35」，再不行只留色點（hud-fit.js、hud.css）
   for (const k in v) { if (TOPV[k] === v[k]) continue; const el = $('#' + k); if (k === 'sTrend') el.innerHTML = v[k]; else el.textContent = v[k]; if (TOPV[k] != null && W.ready && !TITLE.on) hudHot(el); TOPV[k] = v[k]; }
   if (GUI.kind === 'pause') ui('pause'); // 暫停選單（音效、靈敏度、雲端存檔狀態）由 React 重繪
 }
@@ -5201,7 +5187,7 @@ function hudBlink(id) { const el = document.getElementById(id); if (!el || !el.a
 const GUI = { kind: null };
 const GUIS = {
   line: { t: '加工產線', tabs: ['make'] }, decor: { t: '裝飾桌', tabs: ['decor'] }, live: { t: '直播台', tabs: ['live'] },
-  pc: { t: '工作電腦', tabs: ['web', 'weekly', 'eshop', 'branch', 'codex'] }, museum: { t: '展示場', tabs: ['museum', 'visit'] }, board: { t: '公告欄', tabs: ['weekly'] }, bench: { t: '手作台', tabs: ['bench'] }, mapg: { t: '古地圖石台', tabs: ['mapg'] }, inv: { t: '背包', tabs: ['inv', 'codex'] }, pause: { t: '筆記本', get tabs() { return isAdmin() ? ['pause', 'map', 'admin'] : ['pause', 'map']; } }, paper: { t: '', tabs: ['paper'] },
+  pc: { t: '工作電腦', tabs: ['web', 'weekly', 'eshop', 'branch', 'codex'] }, museum: { t: '展示場', tabs: ['museum', 'visit'] }, board: { t: '公告欄', tabs: ['weekly'] }, bench: { t: '手作台', tabs: ['bench'] }, mapg: { t: '古地圖石台', tabs: ['mapg'] }, inv: { t: '背包', tabs: ['inv', 'codex'] }, pause: { t: '筆記本', get tabs() { return isAdmin() ? ['pause', 'admin'] : ['pause']; } }, paper: { t: '', tabs: ['paper'] },
 };
 const TABN = { bench: '手作', eshop: '網購', weekly: '本週限定', museum: '展示台', visit: '參觀朋友', mapg: '拼回地圖', make: '加工', decor: '裝飾', live: '直播', web: '網路商店', branch: '事業', codex: '圖鑑', inv: '背包', pause: '選單', map: '地圖', admin: '管理員', paper: '紙' };
 let tab = '';
@@ -5213,8 +5199,8 @@ let tab = '';
          隨鏡頭推近展開成可以操作的大小；關閉時反過來貼回表面再淡出（faceTrack）。
    card＝其他（沒有對準物件就打開、或系統設定減少動態）：原地淡入。
    介面開著時世界照樣在背後畫、照樣有聲音（loop 降頻），玩家不能移動、準心不互動。 */
-const PROP = { line: 'machine', bench: 'mat', decor: 'mat', inv: 'journal', pause: 'notebook', pc: 'monitor', live: 'phone', mapg: 'parchment', museum: 'vitrine', board: 'cork', paper: 'paper' };
-const HELD = { pause: 1, live: 1, inv: 1, paper: 1 }; // paper＝從世界裡拿起的一張紙（信、便條、明信片、收據），見下面的「手上的紙」
+const PROP = { line: 'machine', bench: 'mat', decor: 'mat', inv: 'satchel', pause: 'notebook', pc: 'monitor', live: 'phone', mapg: 'parchment', museum: 'vitrine', board: 'cork', paper: 'paper' }; // 背包＝帆布背包從畫面下方拿出來、掀開蓋子（app/bag.css；不走 3D 手持，一律 card 模式）
+const HELD = { pause: 1, live: 1, paper: 1 }; // paper＝從世界裡拿起的一張紙（信、便條、明信片、收據），見下面的「手上的紙」
 const GUI_OUT_MS = 380;
 const RM = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 // 時間軸（毫秒）。拿起：舉起、封面翻開、2D 接手、手放下；收起：2D 淡出、手回來、闔上、放下
@@ -5229,7 +5215,7 @@ function guiShow(kind) {
   clearTimeout(guiHideT); const g = $('#gui'), was = !g.hidden && !g.classList.contains('closing');
   g.dataset.prop = PROP[kind] || 'card'; g.dataset.kind = kind; g.classList.remove('closing', 'shown', 'dim'); g.hidden = false;
   // 模式要在開場動畫開始前決定（CSS 依 data-mode 關掉會和 3D 過場打架的動畫）
-  g.dataset.mode = RM() || !W.ready ? 'card' : HELD[kind] ? 'held' : kind !== 'line' && GUI.focus && GUI.focus.hit ? 'face' : 'card';
+  g.dataset.mode = RM() || !W.ready ? 'card' : HELD[kind] ? 'held' : kind !== 'line' && kind !== 'inv' && GUI.focus && GUI.focus.hit ? 'face' : 'card';
   if (!was) { g.classList.remove('opening'); void g.offsetWidth; g.classList.add('opening'); }
   window.dispatchEvent(new CustomEvent('slime:gui', { detail: { open: true, kind, prop: g.dataset.prop } }));
   return was;
@@ -5327,7 +5313,7 @@ function openGui(kind, sec) {
   if (kind === 'live' && it && it.t === 'prod' && !stockById(L.stageId)) L.stageId = it.p.id;
   GUI.focus = FOCUS; FOCUS = null; const was = guiShow(kind); $('#gui').classList.toggle('sheet', kind === 'line'); $('#gtitle').textContent = g.t; $('#startHint').hidden = true;
   showSec(sec || g.tabs[0]); gxIn(kind, was);
-  if (W.jrTo) { const el = $('#gbody .rx-clips'); if (el) el.scrollIntoView({ block: 'start' }); W.jrTo = null; } // 讀完紙按 I：手帳打開就停在剪貼區
+  if (W.jrTo) { const el = $('#gbody .rx-clips'); if (el) el.scrollIntoView({ block: 'start' }); W.jrTo = null; } // 讀完紙按 B：手帳打開就停在剪貼區
 }
 // 介面要關或換成別的：手上的紙、手作台上奶奶的便條、手機印出來的收據一起收進手帳
 function guiLeave() {
@@ -6463,6 +6449,7 @@ function admAct(k) {
   else if (cmd === 'zones') { devUnlockZones(); }
   else if (cmd === 'warm') { S.warm = WARM_MAX; S.frozen = false; toast('體溫回滿、解除凍僵'); }
   else if (cmd === 'time') { const T = { day: 120, dusk: 320, night: 420, dawn: 560 }[arg]; if (arg === 'real') { W.dnOff = 0; toast('時間回到真實時間'); } else { const now = (Date.now() / 1000) % DAY_LEN; W.dnOff = T - now; toast('時間：' + DN_PHASE[arg]); } }
+  else if (cmd === 'god') return typeof godToggle === 'function' ? godToggle() : toast('上帝視角還沒載入，重新整理再試一次'); // 上帝視角（admin-god.js）：開＝收起筆記本開始飛；關＝落到腳下最近的地面
   else if (cmd === 'tp') return admTeleport(arg);
   else if (cmd === 'slimes') { const zid = inCity() ? null : domBiome(P.x, P.z); if (!zid) return toast('大城市裡沒有史萊姆'); for (let i = 0; i < 5; i++) { const a = rnd(0, PI2), r = rnd(4, 9); spawnSlime(zid, [P.x + Math.cos(a) * r, P.z + Math.sin(a) * r]); } toast('在附近生成 5 隻史萊姆'); }
   else if (cmd === 'fps') { W.admFps = !W.admFps; let el = document.getElementById('admFps'); if (!el) { el = document.createElement('div'); el.id = 'admFps'; document.body.appendChild(el); } el.hidden = !W.admFps; toast(W.admFps ? '顯示 FPS' : '隱藏 FPS'); }
@@ -6760,6 +6747,7 @@ const RELAY = {
   coop: m => ({ t: 'coop', to: nStr(m.to, 64), on: !!m.on, lo: nNum(m.lo, 0, 1), hi: nNum(m.hi, 0, 1, 1), sc: m.sc == null ? null : nNum(m.sc, 0, 1) }),
   coopH: m => ({ t: 'coopH', to: nStr(m.to, 64), h: !!m.h }),
   coopV: m => ({ t: 'coopV', to: nStr(m.to, 64), v: nNum(m.v, 0, 1), lo: nNum(m.lo, 0, 1, -1), hi: nNum(m.hi, 0, 1, -1) }),
+  clk: m => nclkClean(m), // 日夜同步的時鐘量測（netclock.js）：點對點，房主不轉發（hostRecv 先攔下來）
 };
 const netClean = m => RELAY[m.t] ? RELAY[m.t](m) : null;
 function prepName() {
@@ -6847,7 +6835,7 @@ function netJoin(code, auto = false) {
   peer.on('error', e => {
     if (NET.peer !== peer) return;
     if (NET.on) { if (peer.disconnected && !peer.destroyed) keepSignal(peer); return; } // 已連上房主後，信令錯誤不影響遊戲
-    clearTimeout(NET.joinTo); peerErr(e); netLeave(true);
+    clearTimeout(NET.joinTo); NET.retry = 0; peerErr(e); netLeave(true); // 這條路不再重試（找不到房間＝房主已離開）：重試次數歸零，天色也不再等重連（netclock.js）
   });
   peer.on('disconnected', () => { if (NET.peer === peer && NET.on && !peer.destroyed) keepSignal(peer); });
 }
@@ -6856,7 +6844,7 @@ function netLeave(silent) {
   const was = NET.on;
   // 主動通知對方，房主／玩家不必等到連線逾時才發現
   if (was) { try { if (NET.host) bcast({ t: 'bye' }); else if (NET.hc && NET.hc.open) NET.hc.send({ t: 'bye' }); } catch (_) { } }
-  clearTimeout(NET.joinTo); clearTimeout(NET.rcT); clearTimeout(NET.retryT); NET.rcN = 0;
+  clearTimeout(NET.joinTo); clearTimeout(NET.rcT); clearTimeout(NET.retryT); NET.retryT = 0; NET.rcN = 0; // retryT 歸零：netclock.js 靠它判斷「還有重連排著」
   const peer = NET.peer, wasHost = NET.host; NET.peer = null;
   if (peer) { const kill = () => { try { peer.destroy(); } catch (_) { } }; if (was) setTimeout(kill, 200); else kill(); }
   NET.on = false; NET.host = false; NET.hc = null; NET.conns.clear(); NET.last.clear(); NET.players.clear(); L.rv.clear(); L.watch = null;
@@ -6873,7 +6861,7 @@ function netLeave(silent) {
   $('#btnChat').hidden = true; if (CHAT.open) closeChat(); renderNetChip();
   if (was && !silent) toast('已離開多人房間');
 }
-function renderNetChip() { const el = $('#sNet'); el.hidden = !NET.on; if (NET.on) el.textContent = `房間 ${NET.room} · ${Math.max(1, NET.players.size)} 人`; }
+function renderNetChip() { const el = $('#sNet'); el.hidden = !NET.on; if (NET.on) { el.innerHTML = `<span class="nr">房間 ${esc(NET.room)} · </span>${Math.max(1, NET.players.size)} 人`; el.title = `房間 ${NET.room}`; } } // 左上放不下時只留人數（.nr 由 hud-fit.js／hud.css 收起來）
 const netSend = m => { if (!NET.on) return; if (NET.host) hostRecv(NET.me, m); else if (NET.hc && NET.hc.open) { try { NET.hc.send(m); } catch (_) { } } };
 function netEmit(m) { if (!NET.on) return; m.from = NET.me; m.name = NET.name; if (NET.host) bcast(m); else if (NET.hc && NET.hc.open) { try { NET.hc.send(m); } catch (_) { } } }
 // 對方網路太慢時先跳過即時資料，避免訊息越積越多、延遲越來越大
@@ -6895,6 +6883,7 @@ function hostRecv(id, m) {
   }
   if (!pl) return; // 還沒打招呼的連線不處理任何事件
   if (m.t === 'bye') { dropPlayer(id); return; }
+  if (m.t === 'clk') { if (remote) nclkHost(id, netClean(m)); return; } // 客人來量時鐘：只回給他，不轉發
   if (m.t === 'hit') {
     // 只接受玩家附近的史萊姆，避免遠端亂打整張地圖
     const sl = W.slimes.find(s => s.id === m.id), c = NET.conns.get(id);
@@ -6919,6 +6908,7 @@ function clientRecv(m) {
     case 'hitr': { const sl = W.slimes.find(s => s.id === m.id); if (sl && ['shy', 'hit', 'harvest', 'need2', 'giant'].includes(m.res)) applyHit(sl, { res: m.res, hits: Math.round(nNum(m.hits, 0, 3)) }, null, null, true); return; }
     case 'welcome': toast(`已加入房間 ${nStr(m.room, 8)}`); return;
     case 'giant': giantReward(nNum(m.x, -1e4, 1e4), nNum(m.z, -1e4, 1e4)); return;
+    case 'clk': nclkRecv(netClean(m), m.from); return; // 房主回的時鐘量測、撥時（netclock.js）
     case 'full': NET.retry = 0; setMp('房間人數已滿'); toast('房間人數已滿，無法加入'); netLeave(true); return;
     case 'bye': NET.retry = 0; toast('房主已關閉房間，已切換為單人模式'); netLeave(true); return;
     case 'join': case 'leave': onNet({ t: m.t, name: nStr(m.name, 12) || '玩家', from: nStr(m.from, 64) }); return;
@@ -6995,7 +6985,7 @@ function onNet(m) {
 /* 網路節拍：用計時器而非畫面更新，分頁切到背景時心跳也不會停 */
 let netSlT = 0;
 function netTick() {
-  if (!NET.on) return; const now = Date.now();
+  if (!NET.on) return; const now = Date.now(); nclkTick(); // 日夜同步：客人量時鐘、房主撥時間就廣播（netclock.js）
   if (NET.host) {
     for (const [id, t] of NET.last) if (now - t > NET_TIMEOUT) { toast('有玩家長時間沒有回應，已移出房間'); dropPlayer(id); }
     NET.players.set(NET.me, Object.assign(nPlayer(myState()), { id: NET.me }));
@@ -7308,7 +7298,8 @@ function refreshBase() {
    兩扇後門是以前緣鉸鏈（x＝−.1）為原點的群組，往外往後開 70°；後窗搖下來了，所以玻璃只有前擋、後擋與前門的窗（一個網格）。
    所有網格在第 0＋3 層：鏡頭鑽進隧道深處只畫第 3 層時，車子、車內、司機照樣看得到。
    停著、門關好的時候用合併好的車身（cabLod）：近處＝車身連兩扇門一個網格＋玻璃，遠處（18 m、手機 12 m 外，看不到車內）＝連車窗（不透明的深藍）也併進去。
-   繪製：叫車／搭車中 11（車身、燈、燈箱、玻璃、兩扇門＋車內＋司機 4），停著近處 9（手機 7），遠處 3 */
+   車內與司機的零件、夜光、方向盤與平安符的動作在 taxi-cab.js（cabInnerBuild／cabDoorTrim／cabInnerStep）。
+   繪製：叫車／搭車中 12（車身、燈、燈箱、玻璃、兩扇門＋車內 6：合併的車內、司機的頭、兩隻手、方向盤、平安符），手機 8（車內 2）；停著近處 10（手機 6），遠處 3 */
 const INNER = { g: null, fu: null, lam: null, who: null, mir: 0 };
 let CAB_M = null;
 const CAB_W = [[1.25, .82], [1.25, -.82], [-1.25, .82], [-1.25, -.82]]; // 四個輪子（右前、左前、右後、左後）
@@ -7319,6 +7310,7 @@ function makeCab(city) {
     const c = document.createElement('canvas'); c.width = 256; c.height = 96; const x = c.getContext('2d'); x.fillStyle = '#fef08a'; x.fillRect(0, 0, 256, 96); x.fillStyle = '#111827'; x.font = 'bold 64px Inter,sans-serif'; x.textAlign = 'center'; x.fillText('TAXI', 128, 72);
     const tt = new THREE.CanvasTexture(c); tt.colorSpace = THREE.SRGBColorSpace;
     CAB_M = { body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .38, metalness: .25 }), lamp: new THREE.MeshBasicMaterial({ vertexColors: true }), tt, blink: new THREE.MeshBasicMaterial({ vertexColors: true }) };
+    CAB_M.door = cabDoorMat(CAB_M.body); // 後門與停著時的合併車身：內側零件自己亮一點（taxi-cab.js）
   }
   const g = new THREE.Group(), BP = [], LP = [], GP = [], DC = [], Y = '#facc15', DK = '#1f2937', B = cabBox;
   // 引擎蓋、行李箱、底板、前後隔板（座艙是空的）
@@ -7339,17 +7331,17 @@ function makeCab(city) {
   const signM = new THREE.MeshStandardMaterial({ map: CAB_M.tt, emissive: '#fef08a', emissiveMap: CAB_M.tt, emissiveIntensity: .9 }), sign = box(.75, .28, .32, signM, -.2, 1.86, 0);
   const glassM = new THREE.MeshStandardMaterial({ color: '#2a4566', roughness: .06, metalness: .5, transparent: true, opacity: .35, depthWrite: false, side: THREE.DoubleSide }), glass = new THREE.Mesh(mergeParts(GP), glassM);
   g.add(body, lamp, sign, glass); body.castShadow = !LOW; body.receiveShadow = true;
-  // 後門：外黃內米色、扶手、窗框；鉸鏈在前緣，a＝0 關、1 開（70°）
+  // 後門：外黃內米色、窗框（外黑內米色、有厚度）；內側的扶手、把手、置物袋、喇叭在 taxi-cab.js 的 cabDoorTrim。鉸鏈在前緣，a＝0 關、1 開（70°）
   const doors = [-1, 1].map(s => {
     const D = [], dg = new THREE.Group(); dg.position.set(-.1, 0, s * .85);
-    B(D, .95, .62, .05, Y, -.475, .72, -s * .025); B(D, .9, .55, .03, '#e7dcc6', -.475, .7, -s * .065); B(D, .5, .05, .07, '#cbbf9f', -.5, .78, -s * .1); B(D, .95, .1, .02, DK, -.475, .92, s * .005);
-    B(D, .85, .04, .04, DK, -.48, 1.62, -s * .03); B(D, .04, .6, .04, DK, -.92, 1.33, -s * .03); B(D, .12, .03, .03, '#cbd5e1', -.25, .95, s * .02);
-    const m = new THREE.Mesh(mergeParts(D), CAB_M.body); m.castShadow = !LOW; dg.add(m); g.add(dg); D.forEach(([geo, c, mm]) => DC.push([geo, c, M4(-.1, 0, s * .85).multiply(mm)])); return { g: dg, s, a: 0, a0: 0, a1: 0, t0: 0, d: 350 };
+    B(D, .95, .62, .05, Y, -.475, .72, -s * .025); B(D, .9, .55, .03, '#f3e8d0', -.475, .7, -s * .065); B(D, .95, .1, .02, DK, -.475, .92, s * .005);
+    B(D, .85, .04, .04, DK, -.48, 1.62, -s * .03); B(D, .04, .6, .04, DK, -.92, 1.33, -s * .03); B(D, .12, .03, .03, '#cbd5e1', -.25, .95, s * .02); D[1].lift = 1; cabDoorTrim(D, s); // lift＝內側（自己亮一點，cabDoorMat）
+    const m = new THREE.Mesh(cabLift(mergeParts(D), D), CAB_M.door); m.castShadow = !LOW; dg.add(m); g.add(dg); D.forEach(p => { const q = [p[0], p[1], M4(-.1, 0, s * .85).multiply(p[2])]; q.lift = p.lift; DC.push(q); }); return { g: dg, s, a: 0, a0: 0, a1: 0, t0: 0, d: 350 };
   });
   // 停著時的合併車身：門關好的兩扇門併進車身（closed）；遠處再把車窗當成不透明的深藍色併進去（far，前門的窗是單面的，正反各一片）
   const flip = q => { const a = q.attributes.position.array; for (let i = 0; i < a.length; i += 9) for (let k = 0; k < 3; k++) { const t = a[i + 3 + k]; a[i + 3 + k] = a[i + 6 + k]; a[i + 6 + k] = t; } return q; };
   const GF = GP.flatMap(([geo, , mm]) => geo.type === 'BoxGeometry' ? [[geo, '#2a4566', mm]] : [[geo, '#2a4566', mm], [flip(geo.clone()), '#2a4566', mm]]);
-  const closed = new THREE.Mesh(mergeParts([...BP, ...DC]), CAB_M.body), far = new THREE.Mesh(mergeParts([...BP, ...DC, ...GF]), CAB_M.body);
+  const closed = new THREE.Mesh(cabLift(mergeParts([...BP, ...DC]), [...BP, ...DC]), CAB_M.door), far = new THREE.Mesh(mergeParts([...BP, ...DC, ...GF]), CAB_M.body);
   [closed, far].forEach(o => { o.castShadow = !LOW; o.receiveShadow = true; o.visible = false; g.add(o); });
   // 方向燈（P1）：每一側車頭、車尾、前輪上方各一顆橘色小燈＋儀表板上的綠色小箭頭（後座看得到），一個網格；左側在前半、右側在後半，
   // 閃的時候用 drawRange 只畫那一側、跟著「滴答」聲 1.6 Hz 亮滅（cabBlink），平常整個藏起來（0 次繪製，閃的時候 1 次）
@@ -7362,28 +7354,8 @@ function makeCab(city) {
 }
 // 車身用哪一份：open＝分開的車身與兩扇門（叫車、搭車、門在動）、closed＝停著門關好（車身連門一個網格）、far＝遠處（連車窗一起）
 function cabLod(cab, lod) { const u = cab.userData; if (lod === u.lod) return; u.lod = lod; u.body.visible = u.doors[0].g.visible = u.doors[1].g.visible = lod === 'open'; u.closed.visible = lod === 'closed'; u.far.visible = lod === 'far'; }
-// 車內（米色座椅、儀表板、方向盤、紅色計費表、後照鏡、內飾）與司機福伯：MeshLambert，不受環境貼圖影響（換邊時亮度不會跳）
-function buildCabInner() {
-  const A = [], B = (w, h, d, c, x, y, z, rx, ry, rz) => cabBox(A, w, h, d, c, x, y, z, rx, ry, rz), SEAT = '#efe3c4', DK = '#3b3f46', TRIM = '#ddd3bb', MAT = '#2f343b';
-  [-1, 1].forEach(s => {
-    B(.46, .1, .46, SEAT, .3, .5, s * .36); B(.1, .56, .44, SEAT, -.01, .84, s * .36, 0, 0, .1); B(.08, s > 0 ? .12 : .16, .24, SEAT, -.04, s > 0 ? 1.18 : 1.22, s * .36, 0, 0, .1); // 前座：椅背與頭枕比真車矮一點，後座往前看得到路、也看得到福伯的頭
-    B(.95, .55, .03, TRIM, .375, .7, s * .775); B(.2, .55, .03, TRIM, -1.15, .7, s * .775); // 前門與後輪上方的內飾
-    B(.04, .72, .05, TRIM, .66, 1.345, s * .76, 0, 0, .507); B(.1, .63, .04, TRIM, -.1, 1.345, s * .765); B(.04, .68, .05, TRIM, -1.11, 1.345, s * .76, 0, 0, -.378); // 柱子的內襯
-    B(.55, .02, .5, MAT, .38, .36, s * .36); // 腳踏墊
-  });
-  B(.5, .15, 1.5, SEAT, -.65, .52, 0); B(.12, .7, 1.5, SEAT, -.95, .92, 0, 0, 0, .15); B(.45, .02, 1.3, MAT, -.22, .36, 0); // 後座長椅
-  B(.5, .2, .18, DK, .35, .55, 0); B(.3, .3, 1.6, DK, .78, .88, 0); B(.34, .04, 1.62, '#2b2f36', .76, 1.04, 0); // 中央扶手、儀表板
-  B(.12, .05, .07, '#b91c1c', .72, 1.075, .1); B(.08, .02, .072, '#fca5a5', .72, 1.08, .1); // 紅色 LED 計費表
-  B(.04, .07, .22, DK, .72, 1.52, 0); B(.02, .1, .02, DK, .74, 1.6, 0); B(1.5, .02, 1.6, '#efe8d8', -.25, 1.655, 0); B(.3, .04, 1.6, DK, -1.12, 1.03, 0); // 車內後照鏡、車頂內襯、後擋下的置物板
-  B(.3, .05, .05, DK, .72, .88, -.36, 0, 0, -.45); A.push([new THREE.TorusGeometry(.17, .022, 6, LOW ? 12 : 18), '#2b2f36', new THREE.Matrix4().makeRotationY(-Math.PI / 2).premultiply(new THREE.Matrix4().makeRotationZ(-.45)).setPosition(.6, .95, -.36)]); // 方向盤（左前）
-  const lam = INNER.lam = new THREE.MeshLambertMaterial({ vertexColors: true }), g = INNER.g = new THREE.Group(); g.add(new THREE.Mesh(mergeParts(A), lam));
-  lam.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.3;'); }; lam.customProgramCacheKey = () => 'cabLift'; // 車內在車頂的影子裡、背光的椅背會黑成一片：每個面自己亮 30%（固定值，換邊那一格兩邊一樣）
-  // 司機福伯：成人比例的居民模型改成坐姿（藏起雙腳、身體往下坐進椅子、雙手往前握方向盤），面向車頭；手機藏起手臂
-  const fu = INNER.fu = npcMesh({ id: 'fu', name: '福伯', hair: 'cap', cap: '#1e3a5f', hc: '#9ca3af', skin: '#e8b996', top: '#bfdbfe', bot: '#334155', acc: 'glasses' });
-  fu.lL.visible = fu.lR.visible = false; fu.root.remove(fu.hb); fu.body.position.y = -.33; fu.aL.rotation.x = fu.aR.rotation.x = -1.15; if (LOW) fu.aL.visible = fu.aR.visible = false;
-  fu.root.position.set(.18, .02, -.36); fu.root.rotation.y = Math.PI / 2; g.add(fu.root);
-  g.traverse(o => { o.layers.mask = 9; if (o.isMesh) { o.material = lam; o.castShadow = false; } });
-}
+// 車內（座椅、儀表板、方向盤、計費表、後照鏡與平安符、車門內側、車頂）與司機福伯：整套在 taxi-cab.js（cabInnerBuild）
+function buildCabInner() { cabInnerBuild(); }
 // 停回站位（建城、換邊、取消搭車、空車開到了）：車身貼地、門關好、可以再叫車
 function cabPark(cab) {
   const u = cab.userData, st = u.city ? TAXI.cStand : TAXI.vStand; u.st = 'park'; u.leg = null; u.next = ''; u.hail = false; u.it.off = false; u.glass.visible = true;
@@ -7392,7 +7364,7 @@ function cabPark(cab) {
 // 把車放到路段上的一點：航向、地面（月光谷四個輪子各取一次高度；城市與管子裡是平的）、車身的俯仰與側傾。
 // sus＝搭車中的二階彈簧（ω 9、ζ .55；加速度造成的俯仰、彎道往外側傾），null＝直接貼地。減少動態：只動位置、不轉角度
 function placeCab(cab, p, sus, dt = 0, acc = 0, alat = 0) {
-  const u = cab.userData, ry = p.hd - Math.PI / 2, c = Math.cos(ry), s = Math.sin(ry), T = u.city ? TAXI.C : TAXI.V, hs = [0, 0, 0, 0], rm = RM();
+  const u = cab.userData, ry = p.hd - Math.PI / 2, c = Math.cos(ry), s = Math.sin(ry), T = u.city ? TAXI.C : TAXI.V, hs = [0, 0, 0, 0], rm = cabRM();
   for (let i = 0; i < 4; i++) { const [lx, lz] = CAB_W[i], x = p.x + lx * c + lz * s, z = p.z - lx * s + lz * c, du = (x - T.x) * T.dx + (z - T.z) * T.dz, dv = Math.abs((x - T.x) * T.dz - (z - T.z) * T.dx); hs[i] = du > -.4 && du < TAXI.LEN && dv < TAXI.HW ? T.y : u.city ? 0 : H(x, z); }
   const y0 = (hs[0] + hs[1] + hs[2] + hs[3]) / 4, pt = rm ? 0 : Math.atan2(hs[0] + hs[1] - hs[2] - hs[3], 5) + .004 * acc, rl = rm ? 0 : clamp(Math.atan2(hs[1] + hs[3] - hs[0] - hs[2], 3.28) - .006 * alat, -.03, .03);
   let y = y0, rx = rl, rz = pt;
@@ -7719,17 +7691,17 @@ function cityBldg(TB, o) {
     const skip = front && vs.length ? new Set(vs.length > 1 ? [0, cols - 1] : [0]) : null; // 直立招牌旁邊那欄空著
     winDet(sty, x + nx * w / 2, z + nz * d / 2, nx, nz, fw, 1, tiers[0][2], rd, k === o.fire, skip, 3);
   });
+  city3dBldg(o, tiers); // 立體窗框、窗台、線腳、落水管、百葉與陽台（city-3d.js）
   vs.forEach((rc, i) => vSignAt(x, fz, w, face, rc, i));
   cityRoof((o.roof || DEF_ROOF[sty]).slice(0, LOW && !o.near ? 1 : 9), x, y, z, rw, rdp, face, rd); // 手機上遠處的樓只放一樣頂樓設備
   if (o.solid) addCol({ box: [CITY.x + x - w / 2, CITY.z + z - d / 2, CITY.x + x + w / 2, CITY.z + z + d / 2] });
 }
-// 一面牆的窗戶細節（第 f0～f1 層）：窗台、窗楣、鐵窗、雨遮、花箱、冷氣；fire＝這面加逃生梯；skip＝這幾欄在 skipF 層以下不放東西（讓給招牌）
+// 一面牆的窗戶細節（第 f0～f1 層）：鐵窗、雨遮、花箱、冷氣（窗框、窗台、窗楣在 city-3d.js 的 city3dBldg）；fire＝這面加逃生梯；skip＝這幾欄在 skipF 層以下不放東西（讓給招牌）
 function winDet(sty, cx, cz, nx, nz, fw, f0, f1, rd, fire, skip, skipF) {
   const F = cAt(cx, cz, Math.atan2(nx, nz)), cols = Math.floor(fw / 3 + .01), x0 = -fw / 2 + 1.5;
   for (let f = f0; f < f1; f++) for (let k = 0; k < cols; k++) {
     const sx = x0 + k * 3, y = f * 3.5, q = rd();
     if ((fire && k === 1) || (skip && skip.has(k) && f < skipF)) continue;
-    if (sty === 'brick' || sty === 'deco' || sty === 'plaster') { F.B(2.05, .1, .26, '#e2dccf', sx, y + .63, .12); if (sty !== 'plaster') F.B(2, .12, .12, '#d6cfc4', sx, y + 2.98, .06); }
     if (sty === 'tile' || sty === 'plaster') { if (q < .42) cage(F, sx, y, rd); else if (q < .66) F.B(2.1, .05, .62, rpk(rd, ['#5b7c8a', '#8a7f6f', '#b45309', '#d1d5db']), sx, y + 3.14, .3, .3); }
     if ((sty === 'brick' || sty === 'plaster') && q > .82) flowerBox(F, sx, y);
     if (k < cols - 1 && !(skip && skip.has(k + 1) && f < skipF) && sty !== 'glass' && sty !== 'ribbon' && rd() < .3) acUnit(F, sx + 1.5, y + 1.25);
@@ -7766,12 +7738,12 @@ function vSignAt(x, fz, w, face, rc, i) {
 }
 /* 一樓店面：店招在雨遮上方的招牌帶（雨遮、柱子都不會擋到字）、櫥窗（圖集裡畫好的店內景象，晚上會亮）、門、條紋雨遮，門口依店家擺東西 */
 function cityShop(x, fz, w, face, s, rd) {
-  const F = cAt(x, fz + face * .15, face > 0 ? 0 : Math.PI), hw = w / 2, dx = s.door != null ? s.door : (hw - 1.5) * (rd() < .5 ? -1 : 1), fr = s.frame || '#374151';
+  const F = c3At(x, fz + face * .15, face > 0 ? 0 : Math.PI), hw = w / 2, dx = s.door != null ? s.door : (hw - 1.5) * (rd() < .5 ? -1 : 1), fr = s.frame || '#374151', R3 = c3Rng(x, fz + 1); // R3：櫥窗商品用自己的亂數（不吃共用的 rd）
   [-1, 1].forEach(k => F.B(.3, 4.2, .3, s.pil || '#d6d3d1', k * (hw - .15), 2.1, .1));
-  if (s.sign) { const sw = Math.min(w - 1.4, 3.6); F.B(w - .6, .95, .22, s.band || '#1f2937', 0, 3.62, .11); F.S(sw, sw / 4, 0, s.sign, 0, 3.62, .25); } else F.B(w - .6, .3, .14, '#64748b', 0, 3.3, .07); // 住家沒有店招，只留一道簷
+  if (s.sign) { const sw = Math.min(w - 1.4, 3.6); F.B(w - .6, .95, .22, s.band || '#1f2937', 0, 3.62, .11); city3dSign(F, 0, 3.62, .22, sw, s.sign, c3Dark(s.band || '#1f2937')); } else F.B(w - .6, .3, .14, '#64748b', 0, 3.3, .07); // 有厚度的店招＋鵝頸燈（city-3d.js）；住家沒有店招，只留一道簷
   const segs = [[-hw + .3, dx - .7], [dx + .7, hw - .3]].filter(([a, b]) => b - a > .6);
-  segs.forEach(([a, b]) => { const cx = (a + b) / 2, sw = b - a; F.S(sw, 2.3, 0, s.int, cx, 1.45, .03); F.B(sw + .1, .1, .1, fr, cx, 2.64, .05); F.B(sw + .1, .3, .12, fr, cx, .15, .06); });
-  if (!s.auto) { F.B(1.3, 2.75, .1, fr, dx, 1.375, .05); F.Q(1.1, 2.5, dx, 1.3, .11); F.B(.04, .45, .05, '#d4d4d8', dx + .38, 1.2, .14); }
+  segs.forEach(([a, b]) => city3dVitrine(F, a, b, s, fr, R3)); // 往外凸的立體櫥窗：店內景象當背景、檯面上擺商品小模型、透明玻璃
+  if (!s.auto) city3dDoor(F, dx, fr, s); // 門＋立體門框、門楣、台階
   const n = Math.max(LOW ? 2 : 4, Math.round((w - .7) / (LOW ? 1.1 : .55))), aw = (w - .7) / n; // 條紋雨遮（整個在招牌帶下面；手機條紋寬一倍）
   for (let i = 0; i < n; i++) { const c = s.aw[i % 2], ax = -hw + .35 + aw * (i + .5); F.B(aw + .005, .05, 1.3, c, ax, 2.84, .8, .25); F.B(aw + .005, .2, .03, c, ax, 2.58, 1.44); }
   const [a, b] = segs.length ? segs.reduce((p, q) => (q[1] - q[0] > p[1] - p[0] ? q : p)) : [-1, 1], mid = (a + b) / 2;
@@ -8136,8 +8108,8 @@ function buildCity() {
     const A0 = cAt(), open = !!SHOPS[id];
     if (open) { A0.B(w, 8, 7.4, col, x, 4, -22.3); A0.B(w, 8 - SHOP_H, SHOP_D, col, x, (8 + SHOP_H) / 2, -14 - SHOP_D / 2); [-1, 1].forEach(s => A0.B(.3, SHOP_H, SHOP_D, col, x + s * (w / 2 - .15), SHOP_H / 2, -14 - SHOP_D / 2)); shopCols(id); } // 店頭：後段、門楣以上、兩側牆四塊，一樓中間挖空
     else { A0.B(w, 8, 12, col, x, 4, -20); addCol({ box: [CITY.x + x - w / 2, CITY.z - 26, CITY.x + x + w / 2, CITY.z - 14] }); }
-    shopFront(id, x, w, g, open);
-    const rc = CZ.sg.shop[id], sw = Math.min(w - 2, 8); A0.S(sw, sw / 4, 0, rc, x, 5.6, -13.7);
+    shopFront(id, x, w, g, open); city3dShop(id, x, w, open); // 每間店的個性零件（city-3d.js）
+    const rc = CZ.sg.shop[id], sw = Math.min(w - 2, 8); city3dSign(A0, x, 5.6, -13.8, sw, rc, { mach: '#111827', mall: '#ffffff', gear: '#0b0a14', arms: '#4a2f1d' }[id] || '#cbd5e1', { mach: 'cage', mall: 'bar', arms: 'lantern' }[id] || false); // 有厚度的大招牌＋各店的招牌燈
     if (id === 'arms') W.armsSign = { c: rc.c, name, accent, x, blit: () => { const [px, py, pw, ph] = rc.px, At = W.cityAtlas; At.g.drawImage(rc.c, px, py, pw, ph); if (At.tex) At.tex.needsUpdate = true; } };
     if (open) buildShopRoom(id, g); else addInter(hitBox(w - 2, 3.4, 2.2, x, 1.7, -12.6, g), 'station', 'hospital', name); // 四間店不再有型錄介面：走進去拿起來看
     // 樓頂上的小木牌（店名＋賣什麼）。生活百貨的樓頂是大螢幕（9.4 m 起）：那塊改掛在店名大招牌下面、門楣的綠帶前面（帶子凸到 −13.47，牌子在 −13.2），不貼在螢幕上蓋住廣告字
@@ -8146,13 +8118,13 @@ function buildCity() {
   shop('mach', SHOPS.mach.x, SHOPS.mach.w, SHOPS.mach.col, '機械行', '加工機器與升級', '#22d3ee');
   shop('mall', SHOPS.mall.x, SHOPS.mall.w, SHOPS.mall.col, '生活百貨', '倉儲、網路、跑鞋', '#34d399');
   shop('gear', SHOPS.gear.x, SHOPS.gear.w, SHOPS.gear.col, '器材行', '直播設備、裝飾桌', '#e879f9');
-  shop('hospital', -34, 11, '#f8fafc', '醫院', '凍僵了來這裡看醫生', '#f87171');
+  if (typeof roomHospital === 'function') roomHospital(g); else shop('hospital', -34, 11, '#f8fafc', '醫院', '凍僵了來這裡看醫生', '#f87171'); // 醫院可以走進去：外殼、大廳與診療室、自動門、林醫師在櫃台（city-rooms.js；沒載入時退回原本的實心大樓）
   shop('arms', SHOPS.arms.x, SHOPS.arms.w, SHOPS.arms.col, '武器店', armsOpen() ? '長劍、保暖衣' : 'Lv ' + ARMS_LV + ' 解鎖營業', '#f87171');
   // 計程車招呼站在醫院門口（路北側、車頭朝西）；大街西端盡頭是月光隧道的洞口與小山（從廣場往西看一直都看得到回家的路）
   W.taxiC = makeCab(true); g.add(W.taxiC); cabPark(W.taxiC); cityTunnel(g);
   buildStreet(g, rd);
   buildCityFx(g);
-  cityMerge(g); CZ = null;
+  cityMerge(g); city3dMerge(g); CZ = null; // city3dMerge：櫥窗玻璃（一個半透明網格，city-3d.js）
   CITY_EGGS.forEach(e => typeof regEgg === 'function' && regEgg(...e));
 }
 /* 街道家具：路燈（掛活動旗或吊花籃）、行道樹、長椅、公車站、郵筒、消防栓、垃圾桶、機車、微笑單車、停在路邊的車、廣場花台、
@@ -8662,25 +8634,23 @@ function buildPlaza(g) {
     fig.scale.setScalar(1.5); fig.position.set(0, 13.04, -1.45); fig.visible = false; T.add(fig); W.cfx.ck = { dl: hinge(-1), dr: hinge(1), fig, last: -1 };
     addCol({ box: [CITY.x + cx - 2.1, CITY.z + cz - 2.1, CITY.x + cx + 2.1, CITY.z + cz + 2.1] });
     const lb = textSprite('鐘塔', '#f2c14e', '大城市的中央廣場'); lb.position.set(cx, 24.5, cz); lb.userData.keep = true; g.add(lb); }
-  // 咖啡館（兩層樓，正面朝北）：一樓櫥窗與玻璃門、條紋雨遮、招牌帶上的店招；二樓兩扇窗加花箱（東邊那個花箱裡躲著一隻史萊姆）、
-  // 電視掛在兩扇窗中間；直立招牌在東側轉角，比雨遮更外側，不會互相擋住
-  { const x = -28, z = PLAZA.z - 2, w = 13, h = 6.5, F = cAt(x, z, Math.PI), sg = CZ.sg;
-    B(w, h, 8, '#d9b38c', x, h / 2, z + 4); B(w + .4, .3, 8.4, '#8b5a3c', x, h + .15, z + 4); B(w + .1, .5, .1, '#b98d64', x, .25, z - .05);
-    [-3.7, 3.7].forEach(px => { F.S(3.6, 2.25, 0, sg.i.cafe, px, 1.5, .03); F.B(3.7, .1, .1, '#5b3a29', px, 2.67, .05); F.B(3.7, .3, .12, '#5b3a29', px, .15, .06); });
-    F.B(1.4, 2.7, .1, '#5b3a29', 0, 1.35, .05); F.Q(1.2, 2.45, 0, 1.28, .11);
+  // 咖啡館（兩層樓，正面朝北）：條紋雨遮、招牌帶上的店招；二樓兩扇窗加花箱（東邊那個花箱裡躲著一隻史萊姆）、
+  // 電視掛在兩扇窗中間；直立招牌在東側轉角，比雨遮更外側，不會互相擋住。一樓是走得進去的店面（櫥窗、木門、店裡）：roomCafe（city-rooms.js）
+  { const x = -28, z = PLAZA.z - 2, w = 13, h = 6.5, F = cAt(x, z, Math.PI), sg = CZ.sg, gh = typeof roomCafe === 'function' ? ROOMS.cafe.gh : 0;
+    B(w, h - gh, 8, '#d9b38c', x, (h + gh) / 2, z + 4); B(w + .4, .3, 8.4, '#8b5a3c', x, h + .15, z + 4); // 二樓以上的量體（一樓在 roomCafe）
     for (let i = 0; i < 20; i++) { const c = i % 2 ? '#b45309' : '#fef3c7', ax = -6.2 + .31 + i * .62; F.B(.625, .05, 1.6, c, ax, 2.92, .85, .25); F.B(.625, .2, .03, c, ax, 2.64, 1.62); }
     F.B(9, .9, .2, '#3b2618', 0, 3.62, .1); F.S(3.6, .9, 0, sg.h.cafe, 0, 3.62, .22);
     [-4.4, 4.4].forEach((px, i) => { F.B(1.75, 1.6, .08, '#efe3c8', px, 5.25, .04); F.Q(1.5, 1.4, px, 5.25, .09); F.B(1.6, .45, .6, '#8b5a3c', px, 4.275, .34, 0, 0, 0, 'wood');
       [-.6, -.38, .38, .6].forEach((fx, k) => F.P(blobG(.16, k + i), ['#f472b6', '#facc15', '#a78bfa', '#fb7185'][k], M4(px + fx, 4.6, .34))); [-.5, .5].forEach(fx => F.P(blobG(.18, 6), '#4c9a45', M4(px + fx, 4.52, .3))); });
     F.B(3.2, 2.1, .1, '#111827', 0, 5.1, .05);
     { const s = -6.42, sh = 3, y0 = 3.25; F.S(.16, sh, .75, sg.v.coffee, s, y0 + sh / 2, .55, [0, 1]); F.B(.05, .05, .55, '#374151', s, y0 - .06, .27); F.B(.05, .05, .55, '#374151', s, y0 + sh + .06, .27); F.B(.05, sh, .05, '#fde68a', s, y0 + sh / 2, .96, 0, 0, 0, 'glow'); }
-    addCol({ box: [CITY.x + x - w / 2, CITY.z + z, CITY.x + x + w / 2, CITY.z + z + 8] }); addInter(hitBox(w - 1, 3.4, 2.4, x, 1.7, z - 1, g), 'station', 'cafe', '咖啡館');
     const lb = textSprite('咖啡館', '#b45309', '坐下休息・老闆的小訂單'); lb.position.set(x, h + 2.4, z); g.add(lb);
     // 咖啡館外的桌椅（不放陽傘：陽傘會擋到店招）
     [[-31, PLAZA.z - 6], [-25, PLAZA.z - 6]].forEach(([tx, tz]) => { P(cylG(.6, .6, .06, 16), wood, M4(tx, .78, tz), 'wood'); P(cylG(.06, .06, .78, 8), dark, M4(tx, .39, tz)); [-1, 1].forEach(s => { B(.5, .06, .5, wood, tx + s * .9, .45, tz, 0, 0, 0, 'wood'); B(.5, .5, .06, wood, tx + s * .9, .7, tz + .22, 0, 0, 0, 'wood'); }); addCol({ x: CITY.x + tx, z: CITY.z + tz, r: .7 }); });
     // 電視（本週直播排行）：在外框前面
     const c = document.createElement('canvas'); c.width = 256; c.height = 160; W.tvCv = c; const tt = new THREE.CanvasTexture(c); tt.colorSpace = THREE.SRGBColorSpace; W.tvTx = tt;
-    const tv = mesh(new THREE.PlaneGeometry(3, 1.9), new THREE.MeshBasicMaterial({ map: tt }), x, 5.1, z - .12, g); tv.rotation.y = Math.PI; drawTV(); }
+    const tv = mesh(new THREE.PlaneGeometry(3, 1.9), new THREE.MeshBasicMaterial({ map: tt }), x, 5.1, z - .12, g); tv.rotation.y = Math.PI; drawTV();
+    if (gh) roomCafe(g); } // 一樓：店面與店裡（店裡牆上的電視跟這台共用同一張畫布，所以在電視建好之後）
   // 週末市集：三個攤位；平日蓋著布（開／收兩組各自合併）
   { const mx = 28, mz = PLAZA.z - 4, stripe = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 8; const x = c.getContext('2d'); for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#fef3c7' : '#ef4444'; x.fillRect(i * 8, 0, 8, 8); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
     W.mktOpen = new THREE.Group(); W.mktShut = new THREE.Group(); g.add(W.mktOpen, W.mktShut); const cans = [], balls = [], covers = [];
@@ -8817,6 +8787,7 @@ function fanLine() {
 }
 // 居民：誰在說話，字就從誰頭上冒出來（talk.js）。E＝再聊一句（一次最多 4 句，之後他自己道別）、走開＝再見；不需要任何按鈕
 function npcTalk(n) {
+  if (n.d.act) return n.d.act(n); // 醫院、咖啡館裡的人：照原本的流程（看醫生、小訂單；city-rooms.js 的 roomKeepers）
   if (n.d.shop) return kpTalk(n.d.shop); // 店員：一句話泡泡（不開對話），拿著商品時由 wareAct 處理
   if (n.d.id === 'wang' && mktOpenNow()) return marketAct(); // 週末王阿姨在顧攤：直接講生意
   const line = () => { const l = npcLine(n); save(); return npcBeat(n, l); };
@@ -8847,6 +8818,7 @@ function npcMesh(d) {
   if (d.acc === 'guitar') tp.push([RB(.34, .3, .1, .08), '#b45309', M4(.04, 1.02, .2)], [RB(.27, .22, .1, .07), '#b45309', M4(-.03, 1.22, .2)], [Bx(.05, .52, .03), '#451a03', M4(-.2, 1.46, .22, 0, 0, .7)], [new THREE.CylinderGeometry(.04, .04, .01, 10), '#1c1917', M4(0, 1.08, .26, Math.PI / 2)]);
   const legP = s => [[RB(.16, .44, .17, .035), d.skirt ? d.skin : d.bot, M4(s * .11, .66, 0)], [RB(.15, .36, .16, .03), d.skirt ? d.skin : d.bot, M4(s * .11, .28, 0)], [RB(.16, .1, .26, .03), d.skirt ? '#7f1d1d' : '#1f2937', M4(s * .11, .06, .04)]];
   if (d.still) tp.push(...legP(-1), ...legP(1)); // 站在櫃台後面不走路：腿併進身體（少 2 次繪製）
+  if (d.parts) tp.push(...d.parts(RB, Bx)); // 額外的衣服配件（醫師袍、聽診器、領結…），跟身體同一個網格
   const torso = new THREE.Mesh(mergeParts(tp, true), mat); torso.castShadow = !LOW; body.add(torso);
   // 頭：方形，臉在 +z 面（z = .16）
   const head = new THREE.Group(); head.position.y = 1.55; body.add(head);
@@ -8866,10 +8838,11 @@ function npcMesh(d) {
   if (d.hair === 'bald') hp.push([RB(.05, .1, .2, .02), hc, M4(-.17, .2, -.05)], [RB(.05, .1, .2, .02), hc, M4(.17, .2, -.05)], [RB(.3, .1, .05, .02), hc, M4(0, .2, -.165)]);
   if (d.hair === 'cap') hp.push(back(.16), [RB(.35, .12, .35, .03), d.cap, M4(0, .32, -.005)], [Bx(.3, .025, .14), d.cap, M4(0, .27, .22)]);
   if (d.acc === 'glasses') [-1, 1].forEach(s => hp.push([Bx(.09, .012, .012), '#1f2937', M4(s * .07, .205, fz + .008)], [Bx(.09, .012, .012), '#1f2937', M4(s * .07, .135, fz + .008)], [Bx(.012, .08, .012), '#1f2937', M4(s * .07 + s * .045, .17, fz + .008)], [Bx(.012, .08, .012), '#1f2937', M4(s * .07 - s * .045, .17, fz + .008)], [Bx(.03, .01, .01), '#1f2937', M4(0, .18, fz + .008)]));
+  if (d.hparts) hp.push(...d.hparts(RB, Bx, fz)); // 頭上的配件（護士帽、貝雷帽）
   const hm = new THREE.Mesh(mergeParts(hp, true), mat); hm.castShadow = !LOW; head.add(hm);
   // 手腳：轉軸在肩膀與髖部
   const limb = (x, y, parts) => { const p = new THREE.Group(); p.position.set(x, y, 0); body.add(p); p.add(new THREE.Mesh(mergeParts(parts, true), mat)); return p; };
-  const longS = d.acc === 'tie' || d.acc === 'hood' || d.acc === 'vest', legC = d.skirt ? d.skin : d.bot;
+  const longS = d.longS || d.acc === 'tie' || d.acc === 'hood' || d.acc === 'vest', legC = d.skirt ? d.skin : d.bot;
   const arm = s => limb(s * .3, 1.42, [[RB(.13, .3, .14, .035), d.top, M4(0, -.14, 0)], [RB(.12, .26, .13, .03), longS ? d.top : d.skin, M4(0, -.41, 0)], [RB(.11, .1, .12, .03), d.skin, M4(0, -.58, .005)]]);
   const leg = s => limb(s * .11, .86, [[RB(.16, .44, .17, .035), d.skirt ? d.skin : d.bot, M4(0, -.2, 0)], [RB(.15, .36, .16, .03), legC, M4(0, -.58, 0)], [RB(.16, .1, .26, .03), d.skirt ? '#7f1d1d' : '#1f2937', M4(0, -.8, .04)]]);
   const aL = arm(-1), aR = arm(1), lL = d.still ? new THREE.Group() : leg(-1), lR = d.still ? new THREE.Group() : leg(1); aL.rotation.z = -.05; aR.rotation.z = .05;
@@ -8881,7 +8854,7 @@ function buildNPCs(g) {
   const ROUTES = [[[-62, -11.7], [62, -11.7], [62, 11.8], [-62, 11.8], [-11, 11.8], [-11, -11.7]], [[-14, PLAZA.z - 1], [0, PLAZA.z - 14.5], [14, PLAZA.z - 1], [0, PLAZA.z + 13.5]], [[-44, 34], [44, 34], [44, 18], [-44, 18]]];
   const len = r => r.reduce((a, p, i) => a + Math.hypot(r[(i + 1) % r.length][0] - p[0], r[(i + 1) % r.length][1] - p[1]), 0);
   const at = (route, s) => { const L0 = len(route); s = ((s % L0) + L0) % L0; for (let i = 0; i < route.length; i++) { const a = route[i], b = route[(i + 1) % route.length], d = Math.hypot(b[0] - a[0], b[1] - a[1]); if (s <= d) return [a[0] + (b[0] - a[0]) * s / d, a[1] + (b[1] - a[1]) * s / d, Math.atan2(b[0] - a[0], b[1] - a[1])]; s -= d; } return [route[0][0], route[0][1], 0]; };
-  const defs = [...(LOW ? NPC_DEF.filter((d, i) => d.spot || i % 3 !== 2) : NPC_DEF), ...SHOPKEEP.map(d => { const sh = SHOPS[d.shop], x = sh.x + sh.w / 2 - 1.6; return Object.assign({}, d, { spot: [x, -17.7], face: [x, 0] }); })]; // 店員站在櫃台後面（LOW 也全建）
+  const defs = [...(LOW ? NPC_DEF.filter((d, i) => d.spot || i % 3 !== 2) : NPC_DEF), ...SHOPKEEP.map(d => { const sh = SHOPS[d.shop], x = sh.x + sh.w / 2 - 1.6; return Object.assign({}, d, { spot: [x, -17.7], face: [x, 0] }); }), ...(typeof roomKeepers === 'function' ? roomKeepers() : [])]; // 店員站在櫃台後面（LOW 也全建）；醫院與咖啡館裡的人（city-rooms.js）
   W.routes = ROUTES; // 給驗收：居民路線不會和計程車道交叉
   W.npcs = defs.map((d, i) => {
     const m = npcMesh(d), n = { d, m, x: 0, z: 0, yaw: 0, ph: rnd(0, 6), stop: 0, talk: 0, walk: 0, hy: 0 };
@@ -8894,7 +8867,7 @@ function buildNPCs(g) {
     if (!inCity()) return;
     W.npcs.forEach(n => {
       const px = P.x - CITY.x, pz = P.z - CITY.z, dx = px - n.x, dz = pz - n.z, dist = Math.hypot(dx, dz), m = n.m;
-      m.root.visible = n.d.shop ? dist < (LOW ? 20 : 32) && !(n.d.shop === 'arms' && W.armsShut && W.armsShut.on) : dist < 75; if (!m.root.visible) return; // 店員只在附近才畫；武器店開張前不在
+      m.root.visible = n.d.shop || n.d.room ? dist < (n.d.vis ? n.d.vis * (LOW ? .7 : 1) : LOW ? 20 : 32) && !(n.d.shop === 'arms' && W.armsShut && W.armsShut.on) : dist < 75; if (!m.root.visible) return; // 店員只在附近才畫；武器店開張前不在
       n.talk = Math.max(0, n.talk - dt); const toP = Math.atan2(dx, dz);
       let moving = false;
       if (n.route) {
@@ -8990,14 +8963,14 @@ function cityFlyStep(dt) {
 }
 // 會說話的店家：準心對到時頭上冒「…」、按 E 開口（talk.js 的 tkWhoOf 依 it.id 查這張表）
 const TALK_AT = { cafe: () => cafeWho(), market: () => wangWho(), hospital: () => hospWho(), taxi: () => taxiWho() };
-// 咖啡館：老闆在門口招呼（店裡的人看不到，泡泡從門口冒出來）；今天的小訂單用回話卡回答，E 只會選「下次吧」
-const cafeWho = () => spotWho('cafe', '咖啡館老闆', [CITY.x - 28, 2.5, CITY.z + PLAZA.z - 3], [CITY.x - 28, 1.7, CITY.z + PLAZA.z - 2.1], { col: '#fde7b0', vo: [.9, 34], bye: '慢走喔～' });
+// 咖啡館：嵐姐在吧台後面（泡泡從她頭上冒出來；她還沒建好時才從門口出聲）；今天的小訂單用回話卡回答，E 只會選「下次吧」
+const cafeWho = () => (typeof roomWho === 'function' && roomWho('cafe')) || spotWho('cafe', '咖啡館老闆', [CITY.x - 28, 2.5, CITY.z + PLAZA.z - 3], [CITY.x - 28, 1.7, CITY.z + PLAZA.z - 2.1], { col: '#fde7b0', vo: [.9, 34], bye: '慢走喔～' });
 function cafeAct() {
   const day = Math.floor(Date.now() / 864e5); if (S.cafe.d !== day) S.cafe = { d: day, done: false };
   const r = seeded(day * 13 + 5), us = unlockedSpecies(), sp = us[Math.floor(r() * us.length)], reward = Math.round(fair({ sp: sp.id, crisp: .7, dur: 100, deco: [] }, 'shop') * 1.6), who = cafeWho(); drawTV();
   const tv = S.liveBest ? '牆上的電視在播本週直播排行，你最高有 ' + S.liveBest + ' 個人在看喔！' : '牆上的電視每天都在播直播排行，哪天你也會上去的。';
   if (S.cafe.done) return talk(who, ['今天的訂單收到囉，謝謝你！', tv]);
-  talk(who, ['歡迎光臨～外面有位子，坐一下吧。', { t: '今天店裡想擺一個「' + sp.name + '」的捏捏，可以賣我一個嗎？我出 ' + fmt(reward) + '。', opt: [
+  talk(who, ['歡迎光臨～找個位子坐一下吧。', { t: '今天店裡想擺一個「' + sp.name + '」的捏捏，可以賣我一個嗎？我出 ' + fmt(reward) + '。', opt: [
     { t: '交給老闆', sub: '+' + fmt(reward), ok: () => S.stock.some(q => q.sp === sp.id), no: '背包裡沒有' + short(sp.id) + '捏捏', nf: ['沒關係，做好了再拿來就好～'], f: () => cafeDeal(sp, reward, who, tv) },
     { t: '下次吧', e: 1, f: () => ['好喔，今天的訂單都有效～'] }] }]);
 }
@@ -9009,7 +8982,7 @@ function cafeDeal(sp, reward, who, tv) {
   return [{ t: '謝謝！擺在櫃台剛剛好。', emo: 'heart' }, tv];
 }
 // 週末市集：每週六日擺攤，每週輪替一種稀有凝膠，加上一個打折的裝飾零件包
-const mktOpenNow = () => { const d = new Date().getDay(); return d === 0 || d === 6; };
+const mktOpenNow = () => { const d = new Date(netNow()).getDay(); return d === 0 || d === 6; }; // 多人時用房主的時鐘（netclock.js）：同一個廣場不會一個人看到開攤、另一個人看到蓋著布
 function marketOffers() {
   const w = weekNo(), rares = SPECIES.filter(s => s.rar >= 3 && !s.sky), sp = rares[w % rares.length], pk = Object.keys(PACKS).filter(k => !S.packs.includes(k) && !PACKS[k].isle)[0];
   const list = [{ id: 'gel', t: sp.name + '凝膠 × 3', d: '本週限定的稀有凝膠（不用去' + ZONES.find(z => z.id === sp.zone).name + '也能拿到）', cost: sp.price * 4, c: sp.color, f: () => { S.gel[sp.id] = (S.gel[sp.id] || 0) + 3; discover(sp.id); } }];
@@ -9231,7 +9204,7 @@ function taxiDriver(cab, dt, t, now) {
   if (ride ? R.ph !== 'drive' || now < R.talkT : u.hail || talking || Math.hypot(P.x - u.wx, P.z - u.wz) < 6) { fu.head.getWorldPosition(RV); RV2.copy(cp).sub(RV); const lx = RV2.x * u.c - RV2.z * u.s, lz = RV2.x * u.s + RV2.z * u.c; want = clamp(Math.atan2(-lz, lx), -.6, .6); }
   else if (ride && R.fz == null) { if (now > INNER.mir) INNER.mir = now + 6000 + Math.random() * 7000; if (INNER.mir - now < 600) want = -.25; } // 瞄後照鏡的時間記在 INNER（跟著司機換邊，不會因為換車頭一轉）；測試停住時間時不瞄
   fu.head.rotation.y += (want - fu.head.rotation.y) * Math.min(1, dt * 5); fu.head.rotation.x = talking || (ride && now < R.talkT) ? Math.sin(t * 6) * .06 : 0;
-  const wv = (now - u.wave) / 1000; fu.aR.rotation.z = wv >= 0 && wv < 1 ? 1.2 * Math.sin(Math.PI * wv) : .05;
+  const wv = (now - u.wave) / 1000; cabInnerStep(cab, dt, t, wv >= 0 && wv < 1 ? Math.sin(Math.PI * wv) : 0); // 方向盤、雙手、到站揮手、平安符、夜光（taxi-cab.js）
 }
 // 叫車（talk 開始／結束）：你那一側的後門打開、福伯轉頭看你、車頂燈閃兩下；走開或「再逛逛」就關門
 function taxiHail(on) {
@@ -9342,7 +9315,7 @@ function rideDriveEv() {
 function rideEv() { const R = RIDE; while (R.on && R.evs && R.ei < R.evs.length && R.t >= R.evs[R.ei][0]) { const f = R.evs[R.ei++][1]; try { f(); } catch (e) { console.error(e); } } }
 function rideStep(dt) {
   if (RIDE.dir === 'isle') return isleRideStep(dt); // 第 5 堂熱氣球（sky-ride.js）自己管鏡頭與時間
-  const R = RIDE; if (!R.on) return; const now = performance.now(), rm = RM();
+  const R = RIDE; if (!R.on) return; const now = performance.now(), rm = cabRM(); // 每格都問：用 taxi-cab.js 留著的那份 MediaQueryList
   // 開快一點：上車之後才按下、按住 0.25 秒以上的空白鍵／E／F／Enter、滑鼠左鍵、快轉圓鈕或在畫面上按住不動；點一下不算。管子裡最多 2 倍
   let held = false; R.hk.forEach(t0 => { if (now - t0 >= 250) held = true; });
   if ((IN.hold && IN.hT > R.t0 && now - IN.hT >= 250) || (R.ffT && now - R.ffT >= 250) || (IN.look && IN.look.moved < 12 && IN.look.t > R.t0 && now - IN.look.t >= 250)) held = true;
@@ -10479,8 +10452,8 @@ function warmStep(dt) {
   const ob = $('#objective'), orr = ob && ob.getBoundingClientRect(), hh = el.offsetHeight / 2; el.style.top = innerHeight > 520 && orr && orr.height && orr.bottom + 6 > innerHeight / 2 - hh ? Math.round(Math.min(orr.bottom + 6 + hh, innerHeight - 96 - hh)) + 'px' : '';
   el.querySelector('i').style.height = pct * 100 + '%'; el.querySelector('span').textContent = S.frozen ? '凍僵了' : Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
 }
-// 醫院：護理師在門口（聲音從門口出來）；「看醫生」要花錢，只能按數字或點選，E＝等一下
-const hospWho = () => spotWho('hospital', '護理師', [CITY.x - 34, 2.7, CITY.z - 12.6], [CITY.x - 34, 1.6, CITY.z - 13.9], { col: '#99f6e4', vo: [1.15, 32], bye: '保重身體喔！' });
+// 醫院：林醫師在掛號櫃台後面（泡泡從他頭上冒出來；他還沒建好時才從門口出聲）；「看醫生」要花錢，只能按數字或點選，E＝等一下
+const hospWho = () => (typeof roomWho === 'function' && roomWho('hospital')) || spotWho('hospital', '護理師', [CITY.x - 34, 2.7, CITY.z - 12.6], [CITY.x - 34, 1.6, CITY.z - 13.9], { col: '#99f6e4', vo: [1.15, 32], bye: '保重身體喔！' });
 function hospitalAct() {
   const who = hospWho();
   if (!S.frozen) return talk(who, ['你看起來很健康喔！', '從雪原回來覺得冷，再過來找我們。']);

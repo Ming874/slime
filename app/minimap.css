@@ -1,0 +1,184 @@
+/* =====================================================================
+   小地圖（public/game/minimap.js）與按 M 攤開的大地圖（components/stations/BigMap.tsx）
+   外框沿用 HUD 的「奶油軟糖」（hud.css 的 --hc-*：奶油紙、可可色描邊、下緣一條糖邊、柔和的落影），裡面是筆記本那張手繪地圖；
+   大地圖是一整張攤開的地圖紙（摺痕、紙紋、手寫字），從小地圖的位置長出來，收回時縮回小地圖。
+   ===================================================================== */
+
+/* ---------- 小地圖：桌機左下角 ---------- */
+#mmap{--mm:clamp(128px,24vh,184px);position:absolute;left:calc(18px + env(safe-area-inset-left));bottom:calc(20px + env(safe-area-inset-bottom));width:var(--mm);height:var(--mm);
+  pointer-events:auto;cursor:pointer;-webkit-tap-highlight-color:transparent;
+  transition:opacity .35s ease,transform .35s cubic-bezier(.3,.7,.3,1),top .24s cubic-bezier(.3,.7,.3,1),width .3s cubic-bezier(.3,.7,.3,1),height .3s cubic-bezier(.3,.7,.3,1)}
+/* 手機上目標便條出現、展開時（minimap.js 的 mmPlace 馬上量），小地圖滑下去、縮小，不會硬跳 */
+#mmap.off{opacity:0;transform:scale(.9);pointer-events:none;transition-duration:.22s}
+#mmap .mm-disc{position:absolute;inset:0;border-radius:50%;overflow:hidden;background:#f4ecda;border:2px solid var(--hc-rim,#6b4934);
+  box-shadow:0 0 0 4px var(--hc-paper,#fffaf0),0 0 0 5.5px var(--hc-rimA,#6b4934b3),0 3px 0 5.5px var(--hc-lipA,#a47a52a8),0 12px 20px 1px var(--hc-drop,#2c170b73)}
+#mmap canvas{display:block;width:100%;height:100%}
+/* 護貝的一層：上緣淡淡的亮光、邊上一點暗角 */
+#mmap .mm-disc::after{content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
+  background:radial-gradient(120% 70% at 30% 8%,#ffffff47,#fff0 52%);box-shadow:inset 0 0 0 1px #fff9,inset 0 0 16px 1px #6b493438}
+body:not(.plock):not(.touch) #mmap:hover .mm-disc{box-shadow:0 0 0 4px var(--hc-paper,#fffaf0),0 0 0 5.5px var(--hc-rim,#6b4934),0 3px 0 5.5px var(--hc-lipA,#a47a52a8),0 0 0 9px #ffd36e66,0 12px 20px 1px var(--hc-drop,#2c170b73)}
+/* 北：蜂蜜色邊的小糖牌，沿著外圈跟著地圖轉（.mm-nr 是和小地圖一樣大的轉盤，大小變的時候「北」也跟著滑） */
+#mmap .mm-nr{position:absolute;inset:0;transform:rotate(var(--a,0rad));pointer-events:none}
+#mmap .mm-n{position:absolute;left:50%;top:-3px;width:22px;height:22px;margin:-11px 0 0 -11px;display:grid;place-items:center;border-radius:50%;
+  background:linear-gradient(180deg,var(--hc-paper,#fffaf0),var(--hc-paper2,#f6e8d1));border:1.5px solid var(--hc-rim,#6b4934);box-shadow:0 1.5px 0 var(--hc-lipA,#a47a52a8),0 3px 6px -3px var(--hc-drop,#2c170b73);
+  color:#c2410c;font:700 12.5px/1 var(--hc-hand,serif);font-style:normal;text-shadow:none;padding-top:1px;
+  transform:rotate(calc(-1 * var(--a,0rad)))}
+/* 「山洞裡」「空島」：手寫的小字牌，貼在小地圖下緣 */
+#mmap .mm-tag{position:absolute;left:50%;bottom:-9px;transform:translateX(-50%) rotate(-3deg);padding:0 10px 1px;border-radius:7px;background:var(--hc-paper,#fffaf0);border:1.5px solid var(--hc-rimA,#6b4934b3);
+  box-shadow:0 1.5px 0 var(--hc-lipA,#a47a52a8);font:700 13px/1.5 var(--hc-hand,serif);color:var(--hc-ink,#4a3226);text-shadow:none;white-space:nowrap;opacity:0;transition:opacity .3s}
+#mmap.tagged .mm-tag{opacity:1}
+#mmap[data-mode="cave"] canvas{filter:saturate(.7)}
+/* 訊息列原本在左下：小地圖顯示的時候讓到小地圖右邊（矮的畫面教學卡片也在左下：一起讓） */
+body.mmon:not(.touch) #hud #log{left:calc(clamp(128px,24vh,184px) + 46px);width:min(420px,calc(100vw - clamp(128px,24vh,184px) - 60px))}
+@media (max-height:520px) and (orientation:landscape){body.mmon:not(.touch) #hud #coach{left:calc(clamp(128px,24vh,184px) + 46px)}}
+/* 聊天輸入條（T）也在左下：一起讓到小地圖右邊，不蓋住玩家箭頭 */
+body.mmon:not(.touch) #hud #chatBar{left:calc(clamp(128px,24vh,184px) + 46px);width:min(460px,calc(100vw - clamp(128px,24vh,184px) - 60px))}
+
+/* ---------- 手機：左上角，比較小；放在錢／粉絲小牌與目標便條的下面，左下的搖桿區（畫面下 60%）之外 ---------- */
+body.touch #mmap{--mm:clamp(76px,21vh,104px);left:calc(14px + env(safe-area-inset-left));top:var(--mmY,calc(max(12px,env(safe-area-inset-top)) + 84px));bottom:auto} /* --mmY：minimap.js 的 mmPlace 量好目標便條與搖桿之後給 */
+/* 按住看全部（點指南針）時目標便條會展開：小地圖先讓開 */
+body.touch.hudall #mmap{opacity:0;pointer-events:none}
+body.touch #mmap .mm-disc{border-width:1.5px;box-shadow:0 0 0 3px var(--hc-paper,#fffaf0),0 0 0 4.5px var(--hc-rimA,#6b4934b3),0 2.5px 0 4.5px var(--hc-lipA,#a47a52a8),0 8px 14px 0 var(--hc-drop,#2c170b73)}
+body.touch #mmap .mm-n{width:18px;height:18px;margin:-9px 0 0 -9px;font-size:11px}
+body.touch #mmap .mm-tag{font-size:11.5px;bottom:-8px}
+/* 直拿的手機：上面排著錢、指南針、時間條、目標，小地圖改到右邊、指南針與時鐘條的下面（--mmY：mmPlace 量好給；不蓋住指南針上的地標字） */
+@media (max-width:640px){body.touch #mmap{left:auto;right:calc(14px + env(safe-area-inset-right));top:var(--mmY,calc(max(12px,env(safe-area-inset-top)) + 170px))}}
+
+/* ---------- 大地圖：從小地圖攤開的一張地圖紙 ---------- */
+#bigmap{--hand:"Slime Hand","Noteworthy","Bradley Hand","Kaiti TC","BiauKai","STKaiti","DFKai-SB","標楷體","KaiTi",serif;--ink:#22314f;--ink2:#5d6880;--pen:#c2410c;
+  --bm-paper:#fffaf0;--bm-paper2:#f6e8d1;--bm-rim:#6b4934;--bm-rimA:#6b4934b3;--bm-lip:#a47a52a8;--bm-drop:#2c170b73;
+  position:fixed;inset:0;z-index:25;pointer-events:none}
+#bigmap.on{pointer-events:auto}
+/* 暗角：世界還看得到、還在動，只是退後一點 */
+#bigmap .bm-dim{position:absolute;inset:0;background:radial-gradient(ellipse 75% 70% at 50% 50%,#0b0f1700 45%,#0b0f1773 100%);opacity:0;transition:opacity .35s}
+#bigmap.on .bm-dim{opacity:1}
+#bigmap .bm-mount{position:absolute;inset:0;pointer-events:none}
+/* 紙：收起來時縮到小地圖的位置、裁成和小地圖一樣大的圓（minimap.js 的 bmFrom 給 --fx／--fy／--fs），攤開時長回整張 */
+#bigmap .bm-sheet{position:absolute;inset:0;margin:auto;width:min(1180px,calc(100vw - 48px));height:min(760px,calc(100dvh - 48px));pointer-events:auto;
+  transform:translate(var(--fx,0px),var(--fy,0px)) scale(var(--fs,.15));clip-path:circle(36% at 50% 50%);opacity:0;visibility:hidden;
+  transition:transform .32s cubic-bezier(.55,0,.8,.35),clip-path .3s cubic-bezier(.55,0,.8,.35),opacity .12s .2s,visibility 0s .32s}
+#bigmap.on .bm-sheet{transform:none;clip-path:circle(75% at 50% 50%);opacity:1;visibility:visible;
+  transition:transform .46s cubic-bezier(.2,.85,.25,1),clip-path .6s cubic-bezier(.35,.55,.25,1),opacity .08s,visibility 0s}
+#bigmap .bm-paper{position:absolute;inset:0;display:flex;flex-direction:column;padding:10px 16px 14px;border-radius:7px 11px 9px 13px;
+  background:radial-gradient(130% 90% at 20% 0%,#fffdf6,#fbf3e2 60%,#f3e6cc),var(--bm-paper);
+  border:2px solid var(--bm-rim);box-shadow:inset 0 1.5px 0 #fff,inset 0 0 40px #c49c7133,0 3px 0 var(--bm-lip),0 22px 50px -12px #0b0f17a8;
+  font-family:var(--hand);color:var(--ink)}
+/* 摺痕：直的兩條、橫的一條；剛攤開時深，攤平之後淡淡的留著 */
+#bigmap .bm-crease{position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:3;mix-blend-mode:multiply;
+  background:linear-gradient(90deg,#0000 calc(33.3% - 10px),#8a6a4a14 calc(33.3% - 2px),#ffffff40 33.3%,#0000 calc(33.3% + 8px)),
+    linear-gradient(90deg,#0000 calc(66.6% - 10px),#8a6a4a14 calc(66.6% - 2px),#ffffff40 66.6%,#0000 calc(66.6% + 8px)),
+    linear-gradient(180deg,#0000 calc(50% - 10px),#8a6a4a16 calc(50% - 2px),#ffffff40 50%,#0000 calc(50% + 8px));
+  opacity:1;transition:opacity .2s}
+#bigmap.on .bm-crease{opacity:.5;transition:opacity .9s .25s}
+#bigmap .bm-head{display:flex;align-items:flex-end;gap:10px;min-height:36px;margin:0 0 6px;position:relative;z-index:2}
+/* 索引貼：月光谷、空島、大城市 */
+#bigmap .bm-tabs{display:flex;gap:6px;margin-left:6px}
+#bigmap .bm-tabs button{min-height:34px;padding:3px 16px 5px;border:1.5px solid #5d688066;border-bottom:0;border-radius:9px 11px 0 0;background:#f4efe2;color:var(--ink2);
+  font:700 16px/1.4 var(--hand);letter-spacing:2px;transform:rotate(-1deg) translateY(3px);transition:transform .15s}
+#bigmap .bm-tabs button+button{transform:rotate(1deg) translateY(3px)}
+#bigmap .bm-tabs button.on{background:#fffdf6;color:var(--ink);box-shadow:inset 0 3px 0 #fde047,0 -2px 4px -3px #0004;transform:none}
+#bigmap .bm-tabs button.isle.on{box-shadow:inset 0 3px 0 #c4b5fd,0 -2px 4px -3px #0004}
+#bigmap .bm-tabs button.city.on{box-shadow:inset 0 3px 0 #f9a8d4,0 -2px 4px -3px #0004}
+/* 收起：奶油軟糖的小鈕（和 HUD 右上的按鈕同一個樣子） */
+#bigmap .bm-x{margin-left:auto;display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 12px 0 14px;border-radius:12px;
+  background:linear-gradient(180deg,var(--bm-paper),var(--bm-paper2));border:1.5px solid var(--bm-rimA);color:#4a3226;font:700 15px/1 var(--hand);letter-spacing:1px;
+  box-shadow:inset 0 1.5px 0 #fff,inset 0 -2.5px 0 #d9bd9640,0 2px 0 var(--bm-lip),0 7px 14px -7px var(--bm-drop)}
+#bigmap .bm-x:active{transform:translateY(1.5px);box-shadow:inset 0 1.5px 0 #fff,0 .5px 0 var(--bm-lip)}
+#bigmap kbd{padding:0 6px;border-radius:5px;border:1.5px solid #22314f5c;font:700 12px/1.5 var(--hand);color:var(--ink);background:#fffdf6}
+#bigmap .bm-body{flex:1;min-height:0;position:relative;z-index:1}
+/* 地圖＋右邊的圖例（NoteMap.tsx 的 .nm 版面，改成填滿整張紙） */
+#bigmap .nm{height:100%;grid-template-columns:minmax(0,1fr) 214px;grid-template-rows:minmax(0,1fr);align-items:stretch;gap:0 18px;padding:0;line-height:26px}
+#bigmap .nm-side{overflow:auto;overscroll-behavior:contain;padding:2px 2px 6px 0;scrollbar-width:thin}
+#bigmap .nm-side .nb-h{margin-top:2px}
+/* 可以拖曳的框：底是還沒畫完的紙（米色、很淡的鉛筆斜線）；地圖小於框時置中 */
+#bigmap .bm-frame{position:relative;min-height:0;height:100%;border-radius:4px 7px 5px 8px;box-shadow:inset 0 0 0 1.5px #5d688045;overflow:hidden;
+  background:repeating-linear-gradient(135deg,#6e625408 0 1px,#0000 1px 9px),#f4ecda}
+#bigmap .bm-view{position:absolute;inset:0;overflow:hidden;display:grid;touch-action:none;cursor:grab;overscroll-behavior:contain}
+#bigmap .bm-view.drag{cursor:grabbing}
+#bigmap .bm-pan{margin:auto;position:relative}
+#bigmap .bm-pan .nm-map{width:100%;height:100%;max-width:none;margin:0;justify-self:auto;box-shadow:none;background:none}
+#bigmap .bm-pan .nm-map canvas{animation:none}
+/* 角落的小按鈕：放大、縮小、全區、找我、目標 */
+#bigmap .bm-ctl{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;z-index:4}
+#bigmap .bm-ctl button{min-width:36px;height:34px;padding:0 10px;border-radius:10px;background:linear-gradient(180deg,var(--bm-paper),var(--bm-paper2));border:1.5px solid var(--bm-rimA);
+  color:#4a3226;font:800 18px/1 var(--hand);box-shadow:inset 0 1.5px 0 #fff,0 2px 0 var(--bm-lip),0 6px 12px -7px var(--bm-drop)}
+#bigmap .bm-ctl button.w{font-size:14px;font-weight:700;letter-spacing:1px}
+#bigmap .bm-ctl button svg{display:none;width:19px;height:19px}
+#bigmap .bm-ctl button.goal{color:#b91c1c}
+#bigmap .bm-ctl button:disabled{opacity:.45}
+#bigmap .bm-ctl button:active:not(:disabled){transform:translateY(1.5px);box-shadow:inset 0 1.5px 0 #fff,0 .5px 0 var(--bm-lip)}
+/* 地圖上的記號：目標（紅旗＋漣漪）、其他玩家（彩色圓點）、計程車站、熱氣球站 */
+#bigmap .bm-mk{position:absolute;width:0;height:0;z-index:2;pointer-events:none}
+#bigmap .bm-mk b{position:absolute;left:13px;top:-10px;white-space:nowrap;font:700 13px/1.4 var(--hand);color:var(--ink);text-shadow:var(--halo)}
+#bigmap .bm-mk.end b{left:auto;right:13px}
+#bigmap .bm-mk.goal svg{position:absolute;left:calc(var(--dx,0px) - 7px);top:calc(var(--dy,0px) - 27px);width:24px;height:28px;overflow:visible;filter:drop-shadow(0 1px 1px #0005);z-index:1}
+#bigmap .bm-mk.goal::before{content:"";position:absolute;left:-13px;top:-13px;width:26px;height:26px;border-radius:50%;border:2px solid #dc2626;animation:bm-rip 1.6s ease-out infinite}
+#bigmap .bm-mk.goal b{top:-36px;left:15px;padding:0 7px 1px;border-radius:3px 5px 4px 3px;background:#fffdf6;box-shadow:0 0 0 1.5px #dc262655,0 1.5px 3px #22315040;color:#b91c1c;font-size:14px;text-shadow:none;z-index:2}
+#bigmap .bm-mk.goal.end b{left:auto;right:10px}
+@keyframes bm-rip{from{transform:scale(.3);opacity:.9}to{transform:scale(1.6);opacity:0}}
+#bigmap .bm-mk.pl i{position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:var(--c);box-shadow:0 0 0 2.5px #fffdf6,0 1px 4px #0006}
+#bigmap .bm-mk.pl b{color:var(--ink)}
+#bigmap .bm-mk.taxi svg,#bigmap .bm-mk.balloon svg{position:absolute;left:-13px;top:-13px;width:26px;height:26px;padding:2.5px;border-radius:50%;background:#fffdf6;box-shadow:0 0 0 2px #fff,0 1.5px 3px 1px #2231504d}
+#bigmap .bm-mk.taxi b,#bigmap .bm-mk.balloon b{left:16px;top:-9px;font-size:12.5px;color:var(--ink2)}
+#bigmap .bm-frame:not(.near) .bm-mk.taxi b,#bigmap .bm-frame:not(.near) .bm-mk.balloon b{display:none}
+/* 圖例下面：目前目標（一張便利貼）、小地圖的設定、操作說明 */
+#bigmap .bm-more{display:grid;gap:10px;margin-top:8px}
+#bigmap .bm-goal{padding:7px 11px 8px;border-radius:3px 4px 5px 3px;background:#fff6b8;box-shadow:0 1px 0 #e9d77a,0 3px 7px -3px #22315059;transform:rotate(-1.2deg)}
+#bigmap .bm-goal h4{margin:0;font:700 13px/1.4 var(--hand);letter-spacing:1px;color:#b91c1c}
+#bigmap .bm-goal p{margin:0;font:700 15px/1.45 var(--hand);color:var(--ink)}
+#bigmap .bm-goal small{display:block;font:700 13px/1.4 var(--hand);color:var(--ink2)}
+#bigmap .bm-frag{margin:0;font:700 14px/1.5 var(--hand);color:var(--ink2)}#bigmap .bm-frag b{color:var(--pen)}
+#bigmap .bm-opts{display:grid;gap:2px}
+#bigmap .bm-head .bm-hopts{display:none}
+#bigmap .bm-opts button{display:flex;align-items:center;gap:9px;min-height:30px;padding:0;background:none;border:0;font:700 14.5px/1.3 var(--hand);color:var(--ink);text-align:left}
+#bigmap .bm-opts i{position:relative;flex:none;width:18px;height:18px;border:1.8px solid var(--ink);border-radius:3px 5px 3px 4px;background:#fffdf6}
+#bigmap .bm-opts .on i::after{content:"";position:absolute;left:4px;top:-3px;width:6px;height:12px;border:solid var(--pen);border-width:0 2.6px 2.6px 0;border-radius:0 0 2px 0;transform:rotate(38deg)}
+#bigmap .nm-tip{font-size:13px;line-height:1.6}
+/* 大城市那一面：店名的貼紙小一點、字黑一點 */
+#bigmap .nm.city .nm-st b{color:#22314f}
+
+/* 手機橫拿、矮的視窗：紙幾乎蓋滿畫面，圖例窄一點、字小一點 */
+@media (max-height:520px){
+  #bigmap .bm-sheet{width:calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));height:calc(100dvh - 12px)}
+  #bigmap .bm-paper{padding:6px 10px 8px}
+  #bigmap .bm-head{min-height:30px;margin-bottom:4px}
+  #bigmap .bm-tabs button{min-height:28px;padding:2px 12px 3px;font-size:14px}
+  #bigmap .bm-x{height:30px;font-size:14px}
+  #bigmap .nm{grid-template-columns:minmax(0,1fr) 168px;gap:0 12px;line-height:22px}
+  #bigmap .nb-h{font-size:16px;line-height:22px}
+  #bigmap .nm-pct{font-size:13px;line-height:22px}#bigmap .nm-pct b{font-size:20px}
+  #bigmap .nm-key li{min-height:22px;font-size:13px}
+  #bigmap .nm-tip{font-size:12px;line-height:1.45}
+  #bigmap .bm-goal p{font-size:13.5px}#bigmap .bm-opts button{font-size:13px;min-height:26px}
+  #bigmap .bm-ctl{right:6px;bottom:6px;gap:4px}#bigmap .bm-ctl button{height:30px;min-width:32px;font-size:16px}#bigmap .bm-ctl button.w{font-size:12.5px;padding:0 8px}
+  /* 圖例在矮畫面要捲動：小地圖的兩個開關改放在標題列「收起」旁邊，一眼就看得到 */
+  #bigmap .bm-head .bm-hopts{display:flex;align-items:center;gap:12px;margin-left:auto}
+  #bigmap .bm-head .bm-hopts+.bm-x{margin-left:4px}
+  #bigmap .bm-more .bm-opts{display:none}
+  #bigmap .bm-goal{padding:5px 9px 6px}
+  /* 觸控：紙的左右各留 40 px 看得到世界的邊，點那裡就收回（太窄的話 Chrome 的觸控校正會把這一下送給紙） */
+  #bigmap .bm-sheet.touch{width:calc(100vw - 80px - env(safe-area-inset-left) - env(safe-area-inset-right))}
+}
+/* 直拿的手機：圖例移到地圖下面 */
+@media (max-width:640px){
+  #bigmap .bm-sheet{width:calc(100vw - 16px);height:calc(100dvh - 24px)}
+  #bigmap .nm{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:8px}
+  #bigmap .nm-side{max-height:34dvh;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));column-gap:14px}
+  /* 角落的小按鈕改成一排小圖示，放在地圖框的下面（不蓋住地圖上的地名與貼紙） */
+  #bigmap .bm-frame{height:calc(100% - 40px);overflow:visible}
+  #bigmap .bm-view{border-radius:inherit}
+  #bigmap .bm-ctl{flex-direction:row;right:0;bottom:-38px;gap:5px}
+  #bigmap .bm-ctl button{height:30px;min-width:30px;padding:0 6px;font-size:16px}
+  #bigmap .bm-ctl button.w{padding:0 5px}#bigmap .bm-ctl button.w span{display:none}#bigmap .bm-ctl button.w svg{display:block}
+}
+/* 直拿的觸控：紙的上下各留 60 px 看得到世界，點那裡就收回 */
+@media (max-width:640px) and (min-height:521px){#bigmap .bm-sheet.touch{height:calc(100dvh - 120px)}}
+@media (prefers-reduced-motion:reduce){
+  /* 減少動態：不縮放、不裁圓，只留短短的淡入淡出（收回時等淡完才藏起來） */
+  #bigmap .bm-sheet{transition:opacity .2s,visibility 0s .2s;clip-path:none;transform:none}
+  #bigmap.on .bm-sheet{transition:opacity .2s,visibility 0s;clip-path:none;transform:none}
+  /* game.css 對所有東西把過場縮成 .01ms（!important）：這兩個只是淡入淡出，留著 */
+  #bigmap .bm-sheet,#bigmap.on .bm-sheet{transition-duration:.2s,0s!important}
+  #mmap,#mmap.off{transition:opacity .25s;transition-duration:.25s!important}
+  #bigmap .bm-mk.goal::before{animation:none;opacity:.5}
+}

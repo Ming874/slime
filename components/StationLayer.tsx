@@ -43,6 +43,16 @@ const stampDay = () => { const d = new Date(), g = window.SlimeGame, ph = g?.DN 
 function Decor({ prop, tab, flip, kind }: State) {
   const f0 = useRef(flip).current; // 換成這個道具時已經累積的翻頁數：筆記本只在打開之後換頁才翻（不在拿出來的那一刻翻）
   switch (prop) {
+    case 'satchel': // 背包（B）：帆布背包從畫面下方拿出來，皮革蓋子往後掀開（app/bag.css）；兩條扣帶、邊上掛著一直晃的史萊姆吊飾；換分頁（背包⇄圖鑑）時內襯的布翻一下
+      return (
+        <>
+          <div className="st-flap" aria-hidden="true"><i className="st-buckle" /></div>
+          <div className="st-strap l" aria-hidden="true"><i /></div>
+          <div className="st-strap r" aria-hidden="true"><i /></div>
+          <div className="st-charm" aria-hidden="true"><i /></div>
+          {flip > f0 && <div className="st-rustle" key={flip} aria-hidden="true" />}
+        </>
+      );
     case 'journal': // 背包＋圖鑑：工坊手帳，皮革書皮翻開，左頁是扉頁，右頁是內容；換分頁時翻頁
       return (
         <>

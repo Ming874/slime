@@ -889,7 +889,8 @@ function caveMouth(c, def, k) {
 /* ---------- 移動：在洞裡用曲線算地面與牆壁（tryMove 一開始先問這裡） ---------- */
 // 回傳 true/false＝洞裡已處理；undefined＝不在洞裡，照一般地形走
 function caveMove(dx, dz) {
-  if (!CAVES.length || ISLE.on || ISLE.high) return undefined; // 第 5 堂空島：在島上、島間的高空不會被洞口吸進去 const nx = P.x + dx, nz = P.z + dz;
+  if (!CAVES.length || ISLE.on || ISLE.high) return undefined; // 第 5 堂空島：在島上、島間的高空不會被洞口吸進去
+  const nx = P.x + dx, nz = P.z + dz; // （原本這行接在上面的註解後面，被註解吃掉：nx 沒宣告，地面上每一步都丟 ReferenceError、走不動）
   if (!CV.c) {
     for (const c of CAVES) for (const e of c.ends) {
       if (Math.abs(nx - e.x) > 10 || Math.abs(nz - e.z) > 10) continue;

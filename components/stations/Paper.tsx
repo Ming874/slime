@@ -213,8 +213,9 @@ function MoonNight() {
       <path d="M36 52Q100 -12 166 26" className="pp-moon-arc" />
       <path d="M104 8a8 8 0 1 0 7 13a6.5 6.5 0 1 1 -7 -13z" fill="#fde68a" />
       <path d="M166 90c2-9 2-19 0-29h12c-2 10-2 20 0 29" fill="#b98a62" />
-      <circle cx="172" cy="40" r="19" fill="#9fd49a" /><circle cx="154" cy="52" r="12" fill="#9fd49a" /><circle cx="190" cy="52" r="12" fill="#9fd49a" />
-      {bl.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={2.6} fill={i % 3 ? '#f9a8d4' : '#fbcfe8'} stroke="none" />)}
+      {/* 樹冠和世界裡開花後的巨樹一樣是一團粉紅（blossom.js），上面一簇簇白粉色的花、幾點深粉紅的花心 */}
+      <circle cx="172" cy="40" r="19" fill="#f6b6cd" /><circle cx="154" cy="52" r="12" fill="#f6b6cd" /><circle cx="190" cy="52" r="12" fill="#f6b6cd" />
+      {bl.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={2.6} fill={i % 3 ? '#fff4f8' : '#ec6fa0'} stroke="none" />)}
       {[[142, 72, 20], [200, 68, -30], [188, 82, 40]].map(([x, y, r], i) => <ellipse key={i} cx={x} cy={y} rx={2.6} ry={1.5} transform={`rotate(${r} ${x} ${y})`} fill="#f9a8d4" stroke="none" />)}
     </svg>
   );

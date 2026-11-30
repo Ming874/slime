@@ -31,6 +31,7 @@
 
    效能：四根石柱（含柱頂的石頭與記號）合併成一個網格，石頭的亮度是頂點屬性＋uniform（一次繪製）；光暈、光點、聚光的粒子是同一組 Points；
    光柱、月光的弧線、花、花瓣都是 InstancedMesh，沒在用的時候 count＝0（不繪製，但開機就編譯好著色器，演出時不卡）。不加光源。
+   巨樹的花（一簇一簇的花、樹冠變粉紅、飄落與樹下的花瓣）在 blossom.js（blossomTree）：這裡只決定什麼時候開、開多少、多亮。
    ============================================================ */
 
 /* ---------- 存檔與判定（game.js 讀檔、做好捏捏時呼叫） ---------- */
@@ -55,10 +56,11 @@ const MOON_PAGE = { v: 'note', name: '月光回來的夜晚', b: ['四根石柱�
   const RAD = 5.6, ORB_Y = 8.2; // 石柱離遺跡中心多遠；月光聚在遺跡上空多高（古代遺跡的名牌在 5.6 m，光球底下要比牌子高，字才不會被蓋住）
   const DIR = [[1, 0], [0, -1], [-1, 0], [0, 1]]; // 從遺跡中心往那一區：東（海岸）、北（火山）、西（雪原）、南（月光洞窟的裂縫）
   const HEX = ['#38bdf8', '#fb923c', '#d6efff', '#c4b5fd'], NOTE = [48, 53, 57, 60]; // 石頭的顏色；鐘聲（C3、F3、A3、C4：四根一起是 F 大調）
-  let NB = 230, NPET = 120, NMOTE = 90; // 花、花瓣、聚光的粒子（手機在 build 裡減少：LOW 在 game.js，這裡載入時還讀不到）
+  let NB = 180, NPET = 200, NGP = 170, NMOTE = 90; // 花（幾簇，每簇 3～5 朵）、同時飄的花瓣、樹下鋪的花瓣、聚光的粒子（手機在 build 裡減少：LOW 在 game.js，這裡載入時還讀不到）
   const IX = { orb: 4, crown: 5, wisp: 6, mote: 13 }; // Points 的編號：0～3 光暈、4 遺跡上空的光球、5 樹頂的光、6～12 光點與拖尾、13 起聚光的粒子
   const ST = { b: null, lit: [0, 0, 0, 0], fl: [0, 0, 0, 0], q: [], qt: 0, wisp: null, pulse: null, show: null, calm: 99, bloom: 0, duck: 1, petAcc: 0, tint: false }; // q／qt：等著飛的光點、介面關掉之後過了多久
   const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _m = new THREE.Matrix4(), _c = new THREE.Color(), UP = new THREE.Vector3(0, 1, 0);
+  const PW_OFF = { off: true }, PW = { off: false, want: 0, rate: 0, ground: 0, bt: 0 }; // 花瓣每格的參數（petalStep 改值傳進 blossom.js，不每格新建物件）
   const bez = (o, a, c, b, u) => { const w = 1 - u; return o.set(w * w * a.x + 2 * w * u * c.x + u * u * b.x, w * w * a.y + 2 * w * u * c.y + u * u * b.y, w * w * a.z + 2 * w * u * c.z + u * u * b.z); };
   const backOut = u => u <= 0 ? 0 : u >= 1 ? 1 : 1 + 2.7 * Math.pow(u - 1, 3) + 1.7 * Math.pow(u - 1, 2); // 花彈出來時稍微大一點再縮回去
   // 同一個形狀的幾層（裡面細而亮、外面粗而淡）合併成一個帶頂點色的網格：加法混色疊起來中間亮、邊緣柔，不是一根實心的白棒子
@@ -95,24 +97,18 @@ const MOON_PAGE = { v: 'note', name: '月光回來的夜晚', b: ['四根石柱�
     else if (k === 2) [0, 1, 2].forEach(i => E(new THREE.BoxGeometry(.26, .035, .03), M4(0, 0, 0, 0, 0, i * Math.PI / 3)));
     else E(new THREE.TorusGeometry(.1, .032, 4, 10, Math.PI * 1.2), M4(0, 0, 0, 0, 0, Math.PI * .4));
   }
-  // 巨樹的樹冠（buildLandmarks 的 7 團、每團 IcosahedronGeometry(1, 1)＝240 個頂點，放大 1.9 倍）：量每一團的範圍，挑露在外面的面（不在別團裡面）放花
+  // 巨樹的樹冠（buildLandmarks 的 7 團、每團 IcosahedronGeometry(1, 1)＝240 個頂點，放大 1.9 倍）：量每一團的範圍，找最高那團的頂（月光落下的地方）；花放在哪裡由 blossom.js 挑
   function canopyOf(L0) {
     const can = L0 && L0.near.find(o => o.isMesh && o.material && typeof o.material.customProgramCacheKey === 'function' && /^wind/.test(o.material.customProgramCacheKey()));
     if (!can) return null; const pa = can.geometry.attributes.position, nb = pa.count / 240; if (!nb || nb !== Math.floor(nb)) return null;
     const blobs = [];
     for (let bi = 0; bi < nb; bi++) { const mn = new THREE.Vector3(1e9, 1e9, 1e9), mx = new THREE.Vector3(-1e9, -1e9, -1e9); for (let i = bi * 240; i < bi * 240 + 240; i++) { _v.fromBufferAttribute(pa, i); mn.min(_v); mx.max(_v); } blobs.push({ c: mn.clone().add(mx).multiplyScalar(.5), e: mx.clone().sub(mn).multiplyScalar(.5) }); }
-    const faces = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-    for (let f = 0; f < pa.count / 3; f++) {
-      a.fromBufferAttribute(pa, f * 3); b.fromBufferAttribute(pa, f * 3 + 1); c.fromBufferAttribute(pa, f * 3 + 2); const bi = Math.floor(f * 3 / 240), p = a.clone().add(b).add(c).divideScalar(3);
-      const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize(); if (n.dot(_v.copy(p).sub(blobs[bi].c)) < 0) n.negate();
-      if (blobs.some((o, j) => j !== bi && _v.copy(p).sub(o.c).divide(o.e).length() < .93)) continue; faces.push({ p, n });
-    }
     let top = blobs[0]; blobs.forEach(o => { if (o.c.y + o.e.y > top.c.y + top.e.y) top = o; });
-    return { can, faces, hitL: new THREE.Vector3(top.c.x, top.c.y + top.e.y * .55, top.c.z) };
+    return { can, hitL: new THREE.Vector3(top.c.x, top.c.y + top.e.y * .55, top.c.z) };
   }
 
   function build() {
-    if (!S.moon) S.moon = moonSan(null, S.codex); if (LOW) { NB = 130; NPET = 60; NMOTE = 40; }
+    if (!S.moon) S.moon = moonSan(null, S.codex); if (LOW) { NB = 100; NPET = 80; NGP = 60; NMOTE = 40; }
     const sc = W.scene, [rx, rz] = RUINS, ry = H(rx, rz) - .1, rd = seeded(4242), col = HEX.map(h => new THREE.Color(h)), moonC = new THREE.Color('#dfe6ff');
     // ---- 四根石柱：底座、略帶起伏的柱身、那一區顏色的環帶、柱頭、托著石頭的小石盆與四顆石珠、底座上一團苔蘚、柱頂的石頭、內外兩面的記號 ----
     const parts = [], gl = [], tops = [];
@@ -150,37 +146,13 @@ const MOON_PAGE = { v: 'note', name: '月光回來的夜晚', b: ['四根石柱�
     const addM = (map, c) => new THREE.MeshBasicMaterial({ map, color: c, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false, toneMapped: false });
     const grad = canTex(4, 128, (g, w, h) => { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#000'); gr.addColorStop(.5, '#3a3a3a'); gr.addColorStop(.9, '#fff'); gr.addColorStop(1, '#fff'); g.fillStyle = gr; g.fillRect(0, 0, w, h); }); // 上淡下亮（圓柱 uv 的 y：底＝0）
     const colM = addM(grad, '#ffffff'), colIM = new THREE.InstancedMesh(layered([1, .55, .25].map(r => new THREE.CylinderGeometry(r, r, 1, 16, 1, true).translate(0, .5, 0)), [.18, .35, .6]), colM, 1); colIM.count = 0; colIM.frustumCulled = false; sc.add(colIM);
-    // ---- 巨樹：樹冠上露在外面的面放花（和樹冠同一個位置、同樣放大，風吹的擺動也照 windMat 的公式）、飄落的花瓣 ----
+    // ---- 巨樹：一簇一簇的花、開花後樹冠變粉紅、飄落與樹下的花瓣（blossom.js；和樹冠同一個位置、同樣放大，風吹的擺動也照 windMat 的公式） ----
     const L0 = typeof LMS !== 'undefined' ? LMS.find(l => l.id === 'tree') : null, cp = canopyOf(L0), orb = new THREE.Vector3(rx, ry + ORB_Y, rz);
-    let hit = null, bim = null, bmat = null, bl = [], bw = [], beamIM = null, beamM = null, flowT = null, curve = null, pim = null, petM = null, tx = 0, tz = 0;
+    let hit = null, BL = null, beamIM = null, beamM = null, flowT = null, curve = null, tx = 0, tz = 0;
     if (cp) {
       const can = cp.can; can.updateMatrixWorld(true); hit = can.localToWorld(cp.hitL.clone()); tx = can.position.x; tz = can.position.z;
-      // 一朵花：五片微微翹起的花瓣＋花心（約 58 個三角形；樹冠放大 1.9 倍後直徑約 1 公尺，遠遠看得出是一朵一朵的花）
-      const petals = []; for (let k = 0; k < 5; k++) { const a = k / 5 * PI2; petals.push([new THREE.SphereGeometry(1, 5, 2), '#ffffff', M4(Math.cos(a) * .15, .03, Math.sin(a) * .15, 0, -a, .35, .18, .045, .12)]); }
-      petals.push([new THREE.OctahedronGeometry(.075, 0), '#ffe9a8', M4(0, .07, 0)]);
-      bmat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: .65, metalness: 0, emissive: new THREE.Color('#ffb3d9'), emissiveIntensity: 0 });
-      bmat.onBeforeCompile = sh => { // 跟著樹冠擺：windMat 的公式（樹冠不是 InstancedMesh，wIp＝0；高度用這朵花在樹冠座標的 y）
-        sh.uniforms.uWind = W.wind; sh.uniforms.uWAmp = { value: .0007 };
-        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind;\nuniform float uWAmp;').replace('#include <project_vertex>', `vec4 mvPosition = vec4(transformed, 1.0);
-          #ifdef USE_INSTANCING
-            mvPosition = instanceMatrix * mvPosition; float wH = max(instanceMatrix[3][1], 0.0);
-          #else
-            float wH = 0.0;
-          #endif
-          float wS = sin(uWind * 1.6) * 0.7 + sin(uWind * 3.7) * 0.3; mvPosition.x += (wS + 0.35) * uWAmp * wH * wH; mvPosition.z += cos(uWind * 1.3) * uWAmp * 0.5 * wH * wH;
-          mvPosition = modelViewMatrix * mvPosition; gl_Position = projectionMatrix * mvPosition;`);
-      };
-      bmat.customProgramCacheKey = () => 'moonBloom';
-      bim = new THREE.InstancedMesh(mergeParts(petals), bmat, NB); bim.position.copy(can.position); bim.scale.copy(can.scale); bim.castShadow = false; bim.receiveShadow = !LOW;
-      if (!can.geometry.boundingSphere) can.geometry.computeBoundingSphere(); bim.boundingSphere = can.geometry.boundingSphere.clone(); bim.boundingSphere.radius += .6;
-      const pal = ['#ffc4e1', '#ffa8d2', '#ffd9ec', '#fff0f7', '#f9c4ff', '#ff9fcb'].map(h => new THREE.Color(h)), cand = cp.faces.filter(f => f.n.y > -.25 || rd() < .45);
-      for (let i = cand.length - 1; i > 0; i--) { const j = Math.floor(rd() * (i + 1)); [cand[i], cand[j]] = [cand[j], cand[i]]; }
-      const far = Math.max(1, ...cand.map(f => f.p.distanceTo(cp.hitL)));
-      cand.slice(0, NB).forEach((f, i) => {
-        const q = new THREE.Quaternion().setFromUnitVectors(UP, f.n).multiply(new THREE.Quaternion().setFromAxisAngle(UP, rd() * PI2)), p = f.p.clone().addScaledVector(f.n, .06);
-        bl.push({ p, q, s: .8 + rd() * .45, d: f.p.distanceTo(cp.hitL) / far * 2.8 + rd() * .5 }); bw.push(can.localToWorld(p.clone())); bim.setColorAt(i, pal[i % pal.length]);
-      });
-      bim.count = 0; if (bim.instanceColor) bim.instanceColor.needsUpdate = true; sc.add(bim); L0.near.push(bim); // 跟著巨樹一起遠近切換（120 公尺外只畫剪影）
+      BL = blossomTree({ can, hitL: cp.hitL, sc, rd, NC: NB, NPET, NG: NGP, LQ: LOW });
+      L0.near.push(BL.bim); // 跟著巨樹一起遠近切換（120 公尺外只畫剪影）
       // 月光的弧線：遺跡上空 → 越過山谷中央（最高約 40 m）→ 樹頂；流動的光紋（貼圖往前捲）、三層的光（裡亮外淡）
       const mid = orb.clone().lerp(hit, .5); mid.y += 55; curve = new THREE.QuadraticBezierCurve3(orb.clone(), mid, hit.clone());
       flowT = canTex(128, 4, (g, w, h) => { for (let x = 0; x < w; x++) { const v = Math.round(255 * (.42 + .58 * Math.pow(.5 + .5 * Math.sin(x / w * PI2), 3))); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, 0, 1, h); } });
@@ -189,14 +161,8 @@ const MOON_PAGE = { v: 'note', name: '月光回來的夜晚', b: ['四根石柱�
       const rev = canTex(256, 1, (g, w) => { const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, '#fff'); gr.addColorStop(.47, '#fff'); gr.addColorStop(.5, '#000'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.fillRect(0, 0, w, 1); });
       rev.colorSpace = THREE.NoColorSpace;
       beamM = addM(flowT, '#ffffff'); beamM.alphaMap = rev; beamIM = new THREE.InstancedMesh(layered([.6, .3, .13].map(r => new THREE.TubeGeometry(curve, LOW ? 48 : 80, r, 8, false)), [.15, .3, .7]), beamM, 1); beamIM.count = 0; beamIM.frustumCulled = false; sc.add(beamIM);
-      // 花瓣：小小的橢圓，邊落邊翻；位置在世界座標（每格只寫還在飄的那幾片）
-      const pg = new THREE.CircleGeometry(1, 6); pg.scale(.1, .15, 1);
-      petM = new THREE.MeshStandardMaterial({ color: '#ffffff', side: THREE.DoubleSide, roughness: .8, metalness: 0, emissive: new THREE.Color('#ffc6e6'), emissiveIntensity: 0 });
-      pim = new THREE.InstancedMesh(pg, petM, NPET); pim.count = 0; pim.boundingSphere = new THREE.Sphere(new THREE.Vector3(tx, hit.y * .5, tz), 34); // 花瓣只在巨樹附近飄：背對巨樹就不畫
-      pim.castShadow = false; pim.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      for (let i = 0; i < NPET; i++) pim.setColorAt(i, pal[(i * 7) % pal.length]); if (pim.instanceColor) pim.instanceColor.needsUpdate = true; sc.add(pim);
     } else console.warn('月光回來：找不到巨樹的樹冠，花與月光的弧線先不做');
-    ST.b = { pm, U, pts, gm, gg, gp, gc, gs, tops, col, moonC, pinkC: new THREE.Color('#ffd9ef'), orb, hit, curve, colIM, colM, beamIM, beamM, flowT, bim, bmat, bl, bw, pim, petM, pets: [], tx, tz, rx, rz, L0,
+    ST.b = { pm, U, pts, gm, gg, gp, gc, gs, tops, col, moonC, pinkC: new THREE.Color('#ffd9ef'), orb, hit, curve, colIM, colM, beamIM, beamM, flowT, BL, bim: BL && BL.bim, pim: BL && BL.pim, tx, tz, rx, rz, L0,
       gather: tops.map(t => new THREE.Vector3(t.x * .7 + orb.x * .3, orb.y + 1.8, t.z * .7 + orb.z * .3)),
       occ: [...tops.map(t => [new THREE.Vector3(t.x - .58, t.y - .75, t.z - .58), new THREE.Vector3(t.x + .58, t.y + .4, t.z + .58)]), ...((W.ruinsSign && W.ruinsSign.userData.occ) || [])] }; // 會擋住遺跡名牌的東西（盒子）：柱頭＋石盆＋石頭（離地 1.75～2.9 m）、北側的拱門（game.js）
     if (W.ruinsSign) W.ruinsSign.renderOrder = 5; // 名牌在光暈、光球、光柱、月光的弧線（都是 0）之後才畫：加法混色的光只會在牌子後面，不會把字洗白
@@ -260,36 +226,23 @@ const MOON_PAGE = { v: 'note', name: '月光回來的夜晚', b: ['四根石柱�
     if (s.bloomed && !s.grown) s.grown = bloomGrow(t - 9);
     if (t > 22) { ST.show = null; ST.duck = 1; ST.calm = 0; b.colIM.count = 0; b.beamIM.count = 0; bloomSet(1); try { openPaper(PAPERS.moon, null, { soft: true }); } catch (e) { console.error(e); } }
   }
-  // 每朵花依「離樹頂多遠」的延遲彈出來；全部開完回傳 true
+  // 每朵花依「離樹頂多遠」的延遲冒出來、打開，樹冠跟著從樹頂往下染粉紅（blossom.js）；全部開完回傳 true
   function bloomGrow(bt) {
-    const b = ST.b; if (!b.bim) return true; let all = true;
-    b.bl.forEach((o, i) => { const u = clamp((bt - o.d) / .7, 0, 1); if (u < 1) all = false; _m.compose(o.p, o.q, _s.setScalar(o.s * backOut(u) + 1e-4)); b.bim.setMatrixAt(i, _m); });
-    b.bim.count = b.bl.length; b.bim.instanceMatrix.needsUpdate = true; if (all) ST.bloom = 1; return all;
+    const b = ST.b; if (!b.BL) return true; const all = b.BL.grow(bt); if (all) ST.bloom = 1; return all;
   }
   function bloomSet(on) {
-    const b = ST.b; ST.bloom = on ? 1 : 0; if (!b.bim) return;
-    if (!on) { b.bim.count = 0; return; } bloomGrow(99); tint();
+    const b = ST.b; ST.bloom = on ? 1 : 0; if (!b.BL) return;
+    b.BL.set(on); if (on) tint();
   }
   function tint() { const b = ST.b; if (ST.tint || !b.L0) return; ST.tint = true; b.L0.col.lerp(new THREE.Color('#e9a3cb'), .4); } // 遠景剪影帶一點粉紅（landmarkStep 每格用這個顏色）
 
-  // ---------- 花瓣：開花時一口氣飄下來；之後夜裡在巨樹附近偶爾飄幾片（白天不飄） ----------
+  // ---------- 花瓣：開花時一口氣飄下來、樹下慢慢鋪上一層；之後巨樹附近一直偶爾飄幾片（夜裡多一些） ----------
   function petalStep(dt, t, away) {
-    const b = ST.b; if (!b.pim) return; const cam = W.cam.position, d = Math.hypot(cam.x - b.tx, cam.z - b.tz);
-    if (away || d > 140) { if (b.pim.count) b.pim.count = 0; b.pets.length = 0; return; }
-    const want = ST.show && ST.show.t > 9.2 ? NPET : ST.bloom && d < 90 ? Math.round(NPET * .22 * smooth(.3, .9, DN.night)) : 0;
-    ST.petAcc += dt * (ST.show ? 60 : 2.5); while (ST.petAcc >= 1 && b.pets.length < want) { ST.petAcc -= 1; b.pets.push(petal()); } if (b.pets.length >= want) ST.petAcc = 0;
-    if (!b.pets.length) { if (b.pim.count) b.pim.count = 0; return; }
-    let n = 0;
-    for (let i = b.pets.length - 1; i >= 0; i--) {
-      const p = b.pets[i]; p.y -= p.vy * (.7 + .3 * Math.sin(t * 3 + p.ph)) * dt; p.x += (.35 + Math.sin(t * .7 + p.ph) * .5) * dt; p.z += Math.cos(t * .9 + p.ph * 2) * .35 * dt; p.a += p.sp * dt;
-      if (p.y < p.gy) { b.pets.splice(i, 1); continue; }
-      _m.compose(_v.set(p.x, p.y, p.z), _q.setFromAxisAngle(p.ax, p.a), _s.setScalar(smooth(p.gy, p.gy + .4, p.y))); b.pim.setMatrixAt(n++, _m);
-    }
-    b.pim.count = n; b.pim.instanceMatrix.needsUpdate = true;
-  }
-  function petal() {
-    const b = ST.b, w = b.bw[Math.floor(Math.random() * b.bw.length)], x = w.x + rnd(-.4, .4), z = w.z + rnd(-.4, .4);
-    return { x, y: w.y - rnd(0, .3), z, gy: H(x, z) + .03, vy: rnd(.7, 1.2), ph: rnd(0, PI2), ax: new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(), a: rnd(0, PI2), sp: rnd(1.5, 4) };
+    const b = ST.b; if (!b.BL) return; const cam = W.cam.position, d = Math.hypot(cam.x - b.tx, cam.z - b.tz), s = ST.show;
+    if (away || d > 140 || (!ST.bloom && !(s && s.bloomed))) { b.BL.petals(dt, t, PW_OFF); return; }
+    PW.want = s && s.t > 9.2 ? NPET : d < 90 ? Math.round(NPET * (.07 + .17 * smooth(.3, .9, DN.night))) : 0;
+    PW.rate = s ? 24 : 2.5; PW.ground = s ? smooth(10.5, 19, s.t) : 1; PW.bt = s ? s.t - 9 : 99;
+    b.BL.petals(dt, t, PW);
   }
 
   // ---------- Points：光暈、光點與拖尾、光球、樹頂的光、聚光的粒子（每格整組重寫，約 100 點） ----------
@@ -343,7 +296,7 @@ const MOON_PAGE = { v: 'note', name: '月光回來的夜晚', b: ['四根石柱�
     if (on) { glowStep(t, nite); b.gm.uniforms.uScale.value = W.r.domElement.height / (2 * Math.tan(W.cam.fov * Math.PI / 360)); ['position', 'aCol', 'aSz'].forEach(k => { b.gg.attributes[k].needsUpdate = true; }); }
     signStep(cam);
     petalStep(dt, t, away);
-    if (b.bmat && (ST.bloom || ST.show)) { const k = .16 + .32 * nite + (ST.show ? ST.show.flash : 0); b.bmat.emissiveIntensity = k; b.petM.emissiveIntensity = k * .8; } // 花白天也帶一點自己的粉紅（不然側面背光的花看起來是灰紫色），夜裡微微發光
+    if (b.BL && (ST.bloom || ST.show)) b.BL.glow(.24 + .26 * nite * (.92 + .08 * Math.sin(t * .8)) + (ST.show ? ST.show.flash : 0), nite); // 花白天也帶一點自己的粉紅（不然側面背光的花看起來是灰紫色），夜裡微微發光
     if (ST.duck < 1 && typeof MUS !== 'undefined') MUS.duck = Math.min(MUS.duck, ST.duck);
   }
 

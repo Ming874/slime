@@ -1,0 +1,265 @@
+/* =====================================================================
+   HUD 的外觀：畫面上方的錢／粉絲／流行小牌、目標便條、指南針與方位、時間條、右上的背包與選單、
+   下方的經驗條與快捷列、觸控按鈕與搖桿。
+   材質是「奶油色的軟糖」：奶油紙的底、可可色的描邊、底下一條較深的糖邊（看起來有厚度、按下去會壓扁）、柔和的落影；
+   點綴色用糖果的薄荷、草莓、蜂蜜。字一律用深可可色，白天的藍天、夜晚的深空上都一樣清楚（底是不透明的奶油色，不靠背景）。
+   只改外觀，位置與大小大致沿用 game.css／menus.css（game.js 的 clockLayout、各種避讓都量這些元件，不要大改尺寸）。
+   每條規則都以 #hud 開頭：比舊的 .hchip、.hbtn 等規則權重高，載入順序不影響；也不會改到工作站介面（#gui）裡的同名元件。
+   ===================================================================== */
+#hud{
+  --hc-paper:#fffaf0;--hc-paper2:#f6e8d1;--hc-well:#ecdcc0;--hc-well2:#f6ecdb;
+  --hc-ink:#4a3226;--hc-ink2:#6e5243;--hc-rim:#6b4934;--hc-rimA:#6b4934b3;--hc-rimB:#6b493466;
+  --hc-lip:#c49c71;--hc-lipA:#a47a52a8;--hc-drop:#2c170b73;
+  --hc-mint:#8fe0c0;--hc-mint2:#5cc79f;--hc-berry:#ff8fab;--hc-berry2:#e9607f;--hc-honey:#ffd36e;--hc-honey2:#f0a93b;
+  --hc-font:"Inter","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;
+  --hc-hand:"Slime Hand","Kaiti TC","BiauKai","STKaiti","DFKai-SB","標楷體","KaiTi",serif;
+  /* 軟糖的立體感：上緣一條亮光、下緣內側的糖色、外面一條糖邊＋落影 */
+  --hc-candy:inset 0 1.5px 0 #fff,inset 0 -2.5px 0 #d9bd9640,0 2px 0 var(--hc-lipA),0 7px 14px -7px var(--hc-drop);
+}
+/* 夜晚（時間條是 dn-night 時）：奶油色暗一階、像被燈籠照著，不會在深色的天空上刺眼；字的對比照樣夠 */
+#hud:has(> #dnClock.dn-night){--hc-paper:#f6ecdc;--hc-paper2:#e8d7bb;--hc-well:#ddc9a8;--hc-well2:#ebdcc4;--hc-drop:#000000a0}
+
+/* ---------- 左上：錢、粉絲、流行、房間 ---------- */
+#hud #stats{gap:6px;align-items:center}
+/* 底＝奶油色（background-color）上面疊一層往下變深的糖色：平常淡出時只把奶油色調薄（顏色能慢慢變，漸層不行） */
+#hud .hchip{display:inline-flex;align-items:center;gap:4px;height:30px;padding:0 10px 0 6px;border-radius:999px;
+  background:linear-gradient(180deg,#fff0 20%,#d9bd9652) var(--hc-paper);border:1.5px solid var(--hc-rimA);box-shadow:var(--hc-candy);backdrop-filter:none;
+  color:var(--hc-ink);font:800 13px/1 var(--hc-font);font-variant-numeric:tabular-nums;letter-spacing:.2px;text-shadow:0 1px 0 #ffffffb0}
+#hud .hchip::before{content:"";flex:none;width:17px;height:17px;background:center/contain no-repeat}
+/* 小圖示（手繪感的 SVG）：金幣、愛心、閃亮的星星、小房子 */
+#hud .hchip.money::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10.6' r='7.6' fill='%23e9a13b' stroke='%236b4426' stroke-width='1.4'/%3E%3Ccircle cx='10' cy='9.6' r='7.2' fill='%23ffd36e' stroke='%236b4426' stroke-width='1.4'/%3E%3Ccircle cx='10' cy='9.6' r='4.6' fill='none' stroke='%23e9a13b' stroke-width='1.2'/%3E%3Cpath d='M6.4 6.6c.8-1.1 2-1.7 3.2-1.8' fill='none' stroke='%23fff6d6' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E")}
+#hud #sFans::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 17.2C5.6 14.3 2.6 11.4 2.6 7.9c0-2.4 1.8-4.1 3.9-4.1 1.6 0 2.8.9 3.5 2.2.7-1.3 1.9-2.2 3.5-2.2 2.1 0 3.9 1.7 3.9 4.1 0 3.5-3 6.4-7.4 9.3z' fill='%23ff8fab' stroke='%236b3a3a' stroke-width='1.4' stroke-linejoin='round'/%3E%3Cpath d='M5.3 6.7c.3-.9 1-1.4 1.8-1.5' fill='none' stroke='%23ffe3ea' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E")}
+#hud #sTrend::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 2.4l1.9 4.9 5.1.6-3.9 3.3 1.2 5.1L10 13.6l-4.3 2.7 1.2-5.1L3 7.9l5.1-.6z' fill='%23ffd36e' stroke='%236b4426' stroke-width='1.4' stroke-linejoin='round'/%3E%3Cpath d='M15.6 1.8v2.6M14.3 3.1h2.6' stroke='%23e9607f' stroke-width='1.3' stroke-linecap='round'/%3E%3C/svg%3E")}
+#hud #sNet::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M3.4 9.4L10 3.6l6.6 5.8' fill='none' stroke='%236b4934' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M5 8.4v7.4c0 .6.4 1 1 1h8c.6 0 1-.4 1-1V8.4L10 4z' fill='%238fe0c0' stroke='%236b4934' stroke-width='1.4' stroke-linejoin='round'/%3E%3Crect x='8.4' y='11.6' width='3.2' height='5.2' rx='.8' fill='%23fffaf0' stroke='%236b4934' stroke-width='1.2'/%3E%3C/svg%3E")}
+#hud .hchip.money{color:#7a4504}
+#hud .hchip.net{color:#266b50}
+#hud #stats .dot{width:10px;height:10px;margin:0 4px 0 2px;vertical-align:-1px;box-shadow:0 0 0 1.5px var(--hc-rimA),inset 0 -2px 0 #0002,inset 1px 1px 0 #fff8}
+#hud #sTrend .tx{margin-left:0;font-size:11.5px;color:var(--hc-ink2)}
+/* 放不下（碰到指南針）時一階一階縮短：public/game/hud-fit.js 實際量過才加 class（流行色的名字有長有短、連線時多一張房間小牌，CSS 斷點猜不準）
+   f1＝粉絲、流行拿掉小圖示（「粉絲」「流行」本來就寫著），留白收窄　f2＝房間小牌只留小房子＋人數　f3＝連流行的「×1.35」也拿掉
+   f4＝流行只留色點（多人連線、視窗又窄、名字又長時才會用到） */
+#hud #stats.f1{gap:4px}
+#hud #stats.f1 .hchip{gap:3px;padding:0 8px}
+#hud #stats.f1 .hchip.money,#hud #stats.f1 #sNet{padding-left:5px}
+#hud #stats.f1 #sFans::before,#hud #stats.f1 #sTrend::before{display:none}
+#hud #stats.f1 .dot{margin:0 2px 0 1px}
+#hud #stats.f1 #sTrend .tx{font-size:10.5px}
+#hud #stats.f2 #sNet .nr,#hud #stats.f3 #sTrend .tx,#hud #stats.f4 #sTrend .tn{display:none}
+/* 平常（沒按 Tab、數字沒變）：以前整張淡到 0.4，奶油紙疊在樹上會變髒、字也跟著淡——改成紙變薄、糖邊收起來，字照樣是深可可色 */
+#hud #stats .hchip{opacity:1;transition:background-color .18s ease,border-color .18s,box-shadow .18s}
+body:not(.hudall) #hud #stats .hchip:not(.hot){background-color:color-mix(in srgb,var(--hc-paper) 88%,transparent);border-color:var(--hc-rimB);
+  box-shadow:inset 0 1px 0 #ffffff80,0 1px 0 var(--hc-rimB);transition-duration:.9s}
+body.ware:not(.hudall) #hud #stats #sMoney:not(.hot){background-color:var(--hc-paper);border-color:var(--hc-rimA);box-shadow:var(--hc-candy);transition-duration:.18s}
+#hud #stats .hchip.hot{border-color:var(--hc-rim);box-shadow:0 0 0 2.5px #ffe08a,0 0 16px 2px #ffd36e99,var(--hc-candy)}
+#hud #sMoney.pay{animation:hcPay .6s ease-out}
+@keyframes hcPay{0%{transform:scale(1)}30%{transform:scale(1.12);box-shadow:0 0 0 3px #ffd36e,0 0 18px 4px #ffd36eaa,var(--hc-candy)}100%{transform:scale(1)}}
+
+/* ---------- 目標：貼在左上的一張手寫便條（左上角一小段紙膠帶） ---------- */
+#hud #objective{border:1.5px solid var(--hc-rimB);border-radius:5px 12px 12px 10px;padding:9px 13px 8px;backdrop-filter:none;
+  background:linear-gradient(180deg,#fffdf7,#fbf2e2);box-shadow:0 2px 0 #c49c7166,0 9px 16px -8px var(--hc-drop);
+  color:var(--hc-ink);font:15px/1.45 var(--hc-hand);text-shadow:none}
+#hud #objective::before{content:"";position:absolute;left:-9px;top:-5px;width:38px;height:13px;transform:rotate(-12deg);pointer-events:none;
+  background:repeating-linear-gradient(90deg,#ffb3c7d0 0 6px,#ff97b2d0 6px 12px);
+  clip-path:polygon(0 8%,6% 0,12% 10%,88% 0,94% 10%,100% 0,100% 92%,94% 100%,88% 90%,12% 100%,6% 90%,0 100%)} /* 紙膠帶：兩端撕成鋸齒 */
+#hud #objective.arrived::before{background:repeating-linear-gradient(90deg,#a8ecd2d0 0 6px,#8fe0c0d0 6px 12px)}
+#hud #objective b{color:#c2410c;font:15px/1.35 var(--hc-hand);font-weight:700;letter-spacing:2px;margin-bottom:1px}
+#hud #objective.arrived b{color:#17704b}
+#hud #objective .od{color:var(--hc-ink2);font-size:13.5px;line-height:1.45;margin-top:2px}
+#hud #objective .oxp{border-color:var(--hc-rimB);color:var(--hc-ink2);background:#fff8;box-shadow:0 1px 0 var(--hc-rimB);opacity:.9}
+#hud #objective .clues>div{color:var(--hc-ink);font-size:13px}
+#hud #objective .clues>div b{color:var(--hc-ink2);font-size:13px;letter-spacing:0;margin:0}
+#hud #objective .clues>div.ok{color:#17704b}
+#hud #objective .clues>div.ok b{color:#17704b}
+#hud #objective .clues .slots{border-top-color:var(--hc-rimB);color:var(--hc-ink)}
+#hud #objective .hintbox>div{color:#7a4306;background:#ffd36e3d;border-left-color:var(--hc-honey2)}
+/* 「卡住了？需要提示」：便條上一顆奶油色的小糖牌（前面一顆小燈泡），手寫字；滑過浮起一點、按下壓扁、提示用完就淡掉 */
+#hud #objective .hintbox .btn{justify-self:start;display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:3px 13px 4px 9px;border-radius:10px;
+  background:linear-gradient(180deg,#fffdf6,var(--hc-paper2));border:1.5px solid var(--hc-rimA);box-shadow:inset 0 1.5px 0 #fff,0 2px 0 var(--hc-lipA);
+  color:var(--hc-ink);font:700 15px/1.2 var(--hc-hand);letter-spacing:.5px;text-shadow:none;filter:none;cursor:pointer;transition:transform .12s ease,box-shadow .12s ease}
+#hud #objective .hintbox .btn::before{content:"";flex:none;width:16px;height:16px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 2.6c-3 0-5.2 2.2-5.2 5 0 1.9 1 3.1 2 4 .6.6.9 1.2.9 2v.8h4.6v-.8c0-.8.3-1.4.9-2 1-.9 2-2.1 2-4 0-2.8-2.2-5-5.2-5z' fill='%23ffd36e' stroke='%236b4426' stroke-width='1.4' stroke-linejoin='round'/%3E%3Cpath d='M8 17.2h4' stroke='%236b4426' stroke-width='1.5' stroke-linecap='round'/%3E%3Cpath d='M7.4 6.4c.4-1 1.2-1.6 2.2-1.8' fill='none' stroke='%23fff6d6' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E")}
+#hud #objective .hintbox .btn:hover:not(:disabled){transform:translateY(-1px);filter:none;background:linear-gradient(180deg,#fffef9,#fbf0dd);
+  box-shadow:inset 0 1.5px 0 #fff,0 3px 0 var(--hc-lipA),0 6px 10px -6px var(--hc-drop)}
+#hud #objective .hintbox .btn:active:not(:disabled){transform:translateY(1.5px);transition-duration:.05s;box-shadow:inset 0 1.5px 3px #c49c7166,0 .5px 0 var(--hc-lipA)}
+#hud #objective .hintbox .btn:focus-visible{outline:2.5px solid var(--hc-berry);outline-offset:2px}
+#hud #objective .hintbox .btn:disabled{opacity:.5;box-shadow:none;cursor:default;transform:none}
+#hud #objective .hintbox .btn:disabled::before{filter:grayscale(1)}
+body:not(.hudall) #hud #objective.mini{padding:5px 12px 4px}
+body:not(.hudall) #hud #objective.mini b{margin-right:8px}
+
+/* ---------- 指南針：一條奶油色的紙尺，方位用手寫字（北是紅色），中間一顆草莓色的指針 ---------- */
+#hud #compass{background:linear-gradient(180deg,var(--hc-paper),var(--hc-paper2));border:1.5px solid var(--hc-rimA);
+  box-shadow:inset 0 1.5px 0 #fff,inset 0 -3px 0 #d9bd9655,0 2px 0 var(--hc-lipA),0 7px 14px -7px var(--hc-drop);backdrop-filter:none;text-shadow:none;
+  -webkit-mask-image:none;mask-image:none}
+/* 外框是一顆完整的膠囊（描邊、糖邊都看得到）；兩端的淡出改做在裡面的刻度條上，方位與地標滑出去時慢慢淡掉 */
+#hud #cmpStrip{overflow:hidden;border-radius:inherit;-webkit-mask-image:linear-gradient(90deg,#0000 3%,#000 15%,#000 85%,#0000 97%);mask-image:linear-gradient(90deg,#0000 3%,#000 15%,#000 85%,#0000 97%)}
+#hud .cmk.dir{font:17px/1 var(--hc-hand);font-weight:700;color:var(--hc-ink);text-shadow:0 1px 0 #fff}
+#hud .cmk.dir.n{color:#b8263f;text-shadow:0 1px 0 #fff}
+#hud .cmk.dir2{font:12px/1 var(--hc-hand);color:var(--hc-ink2)}
+#hud .cmk.tick{background:#6b493455}
+#hud .cmk.tick.big{background:#6b4934a0}
+#hud .cmk.pin i{box-shadow:0 0 0 1.5px var(--hc-rim),0 1px 2px #0003}
+#hud .cmk.pin b{padding:0 4px;border-radius:5px;background:#fffdf7;border:1px solid var(--hc-rimB);border-left:2.5px solid var(--pc);
+  color:var(--hc-ink);font:800 9.5px/1.4 var(--hc-font);text-shadow:none;box-shadow:0 1px 0 #c49c7166}
+#hud .cmk.pin.lm b{color:var(--hc-ink2);font-weight:700;border-left-color:var(--hc-rimB)}
+#hud .cmk.pin.lm i{box-shadow:0 0 0 1.2px var(--hc-rimA)}
+#hud .cmp-mid{margin-left:-7px;border-width:0 7px;border-top:9px solid var(--hc-berry2);filter:drop-shadow(0 1px 0 #fff) drop-shadow(0 1px 1px #6b493466)}
+#hud .cmp-deg{top:calc(max(12px,env(safe-area-inset-top)) + 44px);height:20px;padding:0 9px;border-radius:999px;background:linear-gradient(180deg,var(--hc-paper),var(--hc-paper2));
+  border:1.5px solid var(--hc-rimA);box-shadow:0 1.5px 0 var(--hc-lipA),0 5px 10px -6px var(--hc-drop);color:var(--hc-ink);font:800 11px/17px var(--hc-font);text-shadow:none}
+
+/* ---------- 時間條：奶油色膠囊，一天的四段用粉彩，太陽／月亮外面一圈奶油色＋可可色描邊 ---------- */
+#hud #dnClock{background:linear-gradient(180deg,var(--hc-paper),var(--hc-paper2));border:1.5px solid var(--hc-rimA);box-shadow:var(--hc-candy);backdrop-filter:none;
+  color:var(--hc-ink);text-shadow:none;--day:#6cc0f0;--dusk:#ff9f5a;--night:#8b84e6;--dawn:#f59cc2;--pc:#155e8c;--nc:#a4470c;
+  --mk:radial-gradient(circle at 38% 36%,#fffbe6,#ffd36e 55%,#f0a93b);--glow:#ffd36e90}
+#hud #dnClock.dn-dusk{--pc:#a4470c;--nc:#463eb0;--mk:radial-gradient(circle at 38% 36%,#ffedd5,#ffae70 60%,#e36d2a);--glow:#ffae7090}
+#hud #dnClock.dn-night{--pc:#463eb0;--nc:#9c2f68;--mk:radial-gradient(circle at 72% 28%,#c8bfee 0 38%,#0000 42%),radial-gradient(circle at 40% 45%,#fffdf2,#fde68a 70%,#f5c451);--glow:#fde68a70}
+#hud #dnClock.dn-dawn{--pc:#9c2f68;--nc:#155e8c;--mk:radial-gradient(circle at 38% 36%,#fff1f2,#f7a8c9 60%,#f08a5d);--glow:#f7a8c990}
+#hud #dnClock .dn-trk{height:8px;border-radius:4px;box-shadow:0 0 0 1.2px var(--hc-rimA),inset 0 -1.5px 0 #0001}
+#hud #dnClock .dn-trk u{top:0;bottom:0;border-radius:4px 0 0 4px;background:var(--hc-paper);opacity:.58}
+#hud #dnClock .dn-mk{width:16px;height:16px;margin:-8px 0 0 -8px;box-shadow:0 0 0 2px var(--hc-paper),0 0 0 3.3px var(--hc-rim),0 2px 5px 1px var(--glow)}
+#hud #dnClock .dn-tx b{color:var(--pc);font-weight:900}
+#hud #dnClock .dn-tx small{color:var(--hc-ink2);font-weight:700}
+#hud #dnClock .dn-tx small span{color:var(--hc-ink)}
+#hud #dnClock .dn-tx em{color:var(--nc);font-weight:800}
+#hud #dnClock[data-sm]{height:24px}
+#hud #dnClock[data-sm] .dn-trk{height:6px}
+#hud #dnClock[data-sm] .dn-mk{width:13px;height:13px;margin:-6.5px 0 0 -6.5px;box-shadow:0 0 0 1.5px var(--hc-paper),0 0 0 2.7px var(--hc-rim),0 1px 4px var(--glow)}
+
+/* ---------- 右上：背包、選單、聊天——軟糖按鈕（滑過浮起一點、按下壓扁） ---------- */
+#hud #topbtns{gap:8px}
+#hud .hbtn{height:44px;min-width:44px;padding:0 11px 0 10px;gap:7px;border-radius:15px;border:2px solid var(--hc-rim);color:var(--hc-ink);text-shadow:none;backdrop-filter:none;
+  background:linear-gradient(180deg,#fffdf6 0%,var(--hc-paper) 45%,var(--hc-paper2) 100%);
+  box-shadow:inset 0 2px 0 #fff,inset 0 -3px 0 #dcbf9670,0 3px 0 var(--hc-lip),0 9px 14px -6px var(--hc-drop);
+  transition:transform .12s ease,box-shadow .12s ease,filter .12s ease}
+#hud .hbtn:hover{transform:translateY(-1px);border-color:var(--hc-rim);background:linear-gradient(180deg,#fffef9 0%,#fffbf2 45%,#f9edd9 100%);
+  box-shadow:inset 0 2px 0 #fff,inset 0 -3px 0 #dcbf9670,0 4px 0 var(--hc-lip),0 11px 16px -6px var(--hc-drop)}
+#hud .hbtn:active{transform:translateY(2.5px);transition-duration:.05s;
+  box-shadow:inset 0 2px 3px #c49c7166,inset 0 -1px 0 #dcbf9670,0 .5px 0 var(--hc-lip),0 3px 6px -3px var(--hc-drop)}
+#hud .hbtn:focus-visible{outline:3px solid var(--hc-berry);outline-offset:2px}
+#hud .hbtn:disabled,#hud .hbtn[aria-disabled="true"]{filter:saturate(.35);opacity:.6;cursor:default;transform:none;box-shadow:inset 0 2px 0 #fff,0 1.5px 0 var(--hc-lip)}
+#hud .hbtn svg{width:24px;height:24px;flex:none;overflow:visible;filter:drop-shadow(0 1px 0 #ffffffc0)}
+#hud .hbtn .hl{font:800 13.5px/1 var(--hc-font);letter-spacing:1px;color:var(--hc-ink)}
+#hud .hbtn .hk{min-width:19px;height:18px;padding:0 5px;border-radius:5px;background:#fffdf8;border:1.3px solid var(--hc-rimA);box-shadow:0 1.5px 0 var(--hc-rimA);
+  color:var(--hc-ink2);font:800 10.5px/15px var(--hc-font);text-align:center}
+#hud .hbtn.new::after{right:-4px;top:-4px;width:11px;height:11px;background:radial-gradient(circle at 35% 30%,#ffd0da,#f43f5e 70%);box-shadow:0 0 0 2px var(--hc-paper),0 0 0 3.2px var(--hc-rim)}
+#hud .hbtn.got{animation:hcGot .5s cubic-bezier(.34,1.56,.64,1)}
+@keyframes hcGot{0%{transform:scale(1)}40%{transform:scale(1.18);border-color:#2f9d73}100%{transform:scale(1)}}
+#hud .hfree{top:calc(max(12px,env(safe-area-inset-top)) + 58px);padding:4px 10px;border-radius:9px;background:var(--hc-paper);border:1.5px solid var(--hc-rimB);
+  box-shadow:0 2px 0 #c49c7155,0 6px 12px -6px var(--hc-drop);color:var(--hc-ink2);font-weight:600;text-shadow:none}
+#hud .hfree kbd{background:#fffdf8;border:1.3px solid var(--hc-rimA);box-shadow:0 1.5px 0 var(--hc-rimA);color:var(--hc-ink)}
+
+/* ---------- 下方：經驗條（薄荷色的糖果條紋，等級是一顆蜂蜜糖）與快捷列（奶油色的托盤，每格是一個小凹槽） ---------- */
+#hud #xpbar{height:10px;border-radius:6px;background:var(--hc-paper);border:1.5px solid var(--hc-rimA);box-shadow:inset 0 2px 2px #6b493430,0 2px 0 var(--hc-lipA),0 5px 10px -6px var(--hc-drop)}
+#hud #xpbar i{border-radius:4px;background:repeating-linear-gradient(-45deg,#ffffff66 0 4px,#0000 4px 9px),linear-gradient(180deg,#a8ecd2,#5cc79f);box-shadow:inset 0 -1.5px 0 #2f9d7355,inset 0 1px 0 #fff8}
+#hud #xpbar span{top:-10px;min-width:26px;height:24px;padding:0 6px;border-radius:12px;display:flex;align-items:baseline;justify-content:center;gap:1px;
+  background:radial-gradient(circle at 36% 28%,#fffbe6 0 14%,#ffd36e 52%,#f0a93b);border:1.5px solid var(--hc-rim);box-shadow:inset 0 -2px 0 #c97f1f66,0 2px 0 var(--hc-lipA),0 4px 8px -4px var(--hc-drop);
+  color:#5a3412;font:900 13px/21px var(--hc-font);text-shadow:0 1px 0 #fff8}
+#hud #xpbar span::before{content:"Lv";font-size:8.5px;font-weight:800;letter-spacing:.2px;opacity:.8}
+/* 升級那一下：舊的 xpup 會把字變成亮黃色，疊在蜂蜜糖上就看不見——這裡只放大＋外面一圈白光，字維持深焦糖色 */
+#hud #xpbar span.up{animation-name:hcXpUp}
+@keyframes hcXpUp{0%,100%{transform:translateX(-50%) scale(1)}30%{transform:translateX(-50%) scale(1.6);box-shadow:inset 0 -2px 0 #c97f1f66,0 0 0 3px #fff,0 0 18px 6px #ffd36e}}
+#hud #xpbar em{top:-24px;color:#fff;-webkit-text-stroke:3px var(--hc-ink);paint-order:stroke fill;text-shadow:0 2px 0 var(--hc-ink)}
+#hud #bottom{gap:7px}
+#hud #hotbar{gap:3px;padding:4px;border-radius:15px;backdrop-filter:none;
+  background:linear-gradient(180deg,#fffaf0f2,#f2e3c9f2);border:2px solid var(--hc-rimA);
+  box-shadow:inset 0 2px 0 #fff,inset 0 -3px 0 #d9bd9655,0 3px 0 var(--hc-lipA),0 12px 20px -10px var(--hc-drop)}
+#hud #hotbar .slot{border-radius:11px;border:2px solid transparent;background:linear-gradient(180deg,var(--hc-well),var(--hc-well2));box-shadow:inset 0 2px 3px #6b49342e,inset 0 -1px 0 #fff8;
+  transition:transform .12s ease,box-shadow .12s ease}
+#hud #hotbar .slot:hover{background:linear-gradient(180deg,#f2e4cb,#fbf3e6)}
+#hud #hotbar .slot.sel{border-color:var(--hc-berry2);background:linear-gradient(180deg,#fffdf8,#fff3e6);transform:translateY(-2px);
+  box-shadow:0 0 0 2px #fff,0 3px 0 2px #e9607f55,0 6px 12px -4px #e9607f88}
+#hud #hotbar .slot .k{left:5px;top:2px;color:#6e4f3b;font:800 10px/1.2 var(--hc-font);text-shadow:0 1px 0 #fff9}
+#hud #hotbar .slot.sel .k{color:#c2415f}
+#hud #hotbar .slot .n{right:4px;bottom:1px;color:#fff;font:900 13px/1.2 var(--hc-font);-webkit-text-stroke:3px var(--hc-ink);paint-order:stroke fill;text-shadow:none}
+#hud #hotbar .slot .gr{-webkit-text-stroke:2.5px var(--hc-ink);paint-order:stroke fill;text-shadow:none}
+#hud #hotbar .slot .dur{background:#6b493455;box-shadow:0 0 0 1px #fff8}
+#hud #hotbar .ico{box-shadow:inset -3px -4px 6px #0004,inset 3px 3px 5px #fff9,0 1.5px 0 #6b493440,0 0 0 1.2px #6b49344d}
+#hud #hotbar .ico.shape{box-shadow:none;filter:drop-shadow(0 1.5px 0 #6b493455)}
+
+/* ---------- 觸控：圓圓的軟糖按鈕。互動鍵是薄荷糖（付錢時換成蜂蜜糖），奔跑／潛行開著時是草莓糖 ---------- */
+#hud .tbtn{color:var(--hc-ink);border:2px solid var(--hc-rim);backdrop-filter:none;text-shadow:none;
+  background:radial-gradient(circle at 50% 28%,#fffdf8,var(--hc-paper) 45%,var(--hc-paper2));
+  box-shadow:inset 0 2px 0 #fff,inset 0 -4px 0 #dcbf9680,0 3px 0 var(--hc-lip),0 9px 14px -6px var(--hc-drop);transition:transform .08s,box-shadow .08s}
+#hud .tbtn:active{transform:translateY(2.5px);box-shadow:inset 0 2px 4px #c49c7180,inset 0 -1px 0 #dcbf9680,0 .5px 0 var(--hc-lip),0 3px 6px -3px var(--hc-drop)}
+#hud .tbtn svg{width:28px;height:28px;overflow:visible}
+#hud .tbtn.big{color:#1f4f3d;border-color:#2c6b53;
+  background:radial-gradient(circle at 40% 26%,#f4fffa 0 12%,#b8f0da 40%,var(--hc-mint) 62%,var(--hc-mint2));
+  box-shadow:inset 0 3px 0 #ffffffb0,inset 0 -5px 0 #2f9d7366,0 4px 0 #3d8a6c,0 10px 16px -6px var(--hc-drop)}
+#hud .tbtn.big:active{box-shadow:inset 0 2px 4px #2f9d7380,0 1px 0 #3d8a6c,0 3px 6px -3px var(--hc-drop)}
+#hud .tbtn.big svg{width:38px;height:38px}
+#hud .tbtn.on{color:#6b1f33;border-color:#a8435d;background:radial-gradient(circle at 40% 26%,#fff3f6 0 12%,#ffc2d2 45%,var(--hc-berry) 70%,var(--hc-berry2));
+  box-shadow:inset 0 2px 0 #ffffffa0,inset 0 -4px 0 #c2416066,0 3px 0 #b54a66,0 9px 14px -6px var(--hc-drop)}
+#hud #btnAct[data-mode="pay"]{color:#6b3d0a;border-color:#9a5b12;background:radial-gradient(circle at 40% 26%,#fffbe6 0 12%,#ffe39a 42%,var(--hc-honey) 64%,var(--hc-honey2));
+  box-shadow:inset 0 3px 0 #ffffffb0,inset 0 -5px 0 #c97f1f66,0 4px 0 #a8681c,0 10px 16px -6px var(--hc-drop)}
+/* 搖桿：底座是一圈半透明的奶油色（中間虛線圈），搖桿頭是一顆薄荷軟糖 */
+#hud #joyBase{background:radial-gradient(circle,#fffaf01f 0 58%,#fffaf040 60% 100%);border:2.5px solid #fffaf0c0;box-shadow:0 0 0 1.5px #6b49348c,inset 0 0 0 1.5px #6b493459,0 6px 16px -8px #0008}
+#hud #joyBase::before{content:"";position:absolute;inset:22px;border-radius:50%;border:2px dashed #fffaf0a0}
+#hud #joyKnob{border:2px solid #2c6b53;background:radial-gradient(circle at 38% 30%,#fff 0 10%,#c9f5e3 32%,var(--hc-mint) 66%,var(--hc-mint2));
+  box-shadow:inset 0 -4px 0 #2f9d7355,0 3px 0 #3d8a6c,0 8px 12px -5px #0008}
+
+/* ---------- 尺寸：桌機窄螢幕、矮的橫向畫面（手機橫拿）、直向手機、觸控 ---------- */
+@media (max-width:1100px){#hud .hbtn{padding:0 9px}}
+/* 矮的橫向畫面（手機橫拿）：小牌矮一點、觸控時右上按鈕大一點好按 */
+@media (max-height:520px){
+  #hud .hchip{height:26px;padding:0 9px 0 6px;font-size:12px}
+  #hud .hchip::before{width:16px;height:16px}
+  body.touch #hud .hbtn{height:42px;min-width:46px}
+  #hud .hbtn{height:38px;min-width:38px;border-radius:13px}
+  #hud .hbtn svg{width:22px;height:22px}
+  #hud .hfree{top:calc(max(12px,env(safe-area-inset-top)) + 50px)}
+  #hud #objective{font-size:13.5px;line-height:1.3;padding:5px 10px 5px}
+  #hud #objective b{font-size:13.5px;line-height:1.3}
+  /* 展開的便條（有線索、提示時）不要長到左下的搖桿區（畫面下 55%）：「目標」和任務名排同一行、小字、行距收緊，
+     提示鈕放得下就排在最後一條提示的右邊（不另佔一行），放不下才換到下一行 */
+  #hud #objective>b{display:inline;margin-right:8px}
+  #hud #objective .od{font-size:12px;line-height:1.3;margin-top:1px}
+  #hud #objective .clues{margin-top:3px;gap:0}
+  #hud #objective .clues>div,#hud #objective .clues>div b{font-size:12px;line-height:1.3}
+  #hud #objective .hintbox{display:flex;flex-wrap:wrap;align-items:center;margin-top:4px;gap:3px 6px}
+  #hud #objective .hintbox>div{flex:1 1 100%;font-size:12px;line-height:1.3;padding:2px 7px}
+  #hud #objective .hintbox>div:last-of-type{flex:1 1 auto;min-width:0}
+  #hud #objective .hintbox .btn{flex:none;min-height:26px;padding:1px 10px 2px 7px;gap:4px;font-size:13px}
+  #hud #objective .hintbox .btn::before{width:13px;height:13px}
+  #hud #hotbar{padding:3px;border-radius:13px}
+  #hud #hotbar .slot{border-radius:9px}
+  #hud #hotbar .slot .n{font-size:11.5px}
+  #hud #xpbar{height:8px}
+  #hud #xpbar span{top:-9px;height:20px;min-width:22px;font-size:11.5px;line-height:17px;border-radius:10px}
+}
+@media (max-width:640px){
+  #hud .hchip{height:26px;padding:0 9px 0 6px;font-size:12px}
+  #hud .hchip::before{width:16px;height:16px}
+  #hud .cmk.dir{font-size:15px}
+  #hud #hotbar .slot{border-radius:8px}
+  #hud #hotbar .slot .n{font-size:11px}
+}
+@media (hover:none){#hud .hbtn:hover{transform:none;background:linear-gradient(180deg,#fffdf6 0%,var(--hc-paper) 45%,var(--hc-paper2) 100%)}#hud #hotbar .slot:hover{background:linear-gradient(180deg,var(--hc-well),var(--hc-well2))}#hud #hotbar .slot.sel:hover{background:linear-gradient(180deg,#fffdf8,#fff3e6)}}
+@media (prefers-reduced-motion:reduce){#hud #sMoney.pay,#hud .hbtn.got,#hud #xpbar span.up{animation:none}#hud #objective .hintbox .btn{transition:none}#hud #hotbar .slot.sel{transform:none}}
+
+/* ---------- 存在感降一階（使用者 2026-11-30：「上方的按鈕存在感可以不要那麼強」） ----------
+   右上按鈕、指南針、時間條平常是半透明的奶油紙、細描邊、淡影，圖示稍微退色；
+   滑過、按下、鍵盤焦點才變回完整的軟糖。左上的小牌已有自己的淡出規則（上面 .hchip 一節），這裡不動。
+   寫在檔尾：要蓋過上面完整軟糖的 .hbtn 規則與 max-height:520px 的尺寸。 */
+#hud{--hc-q:#fffaf0b8;--hc-q2:#f6e8d1a3;--hc-qrim:#6b493440;--hc-qdrop:0 4px 10px -7px #2c170b59}
+#hud:has(> #dnClock.dn-night){--hc-q:#f6ecdcd1;--hc-q2:#e8d7bbbf;--hc-qrim:#fffaf059;--hc-qdrop:0 4px 10px -6px #00000080}
+#hud #topbtns{gap:6px}
+#hud .hbtn{height:38px;min-width:38px;padding:0 9px 0 8px;gap:6px;border-radius:12px;border:1.5px solid var(--hc-qrim);opacity:.8;
+  background:linear-gradient(180deg,var(--hc-q),var(--hc-q2));box-shadow:inset 0 1px 0 #ffffff8c,0 1.5px 0 #a47a5238,var(--hc-qdrop);
+  transition:transform .12s ease,box-shadow .12s ease,opacity .15s ease,background .15s ease,border-color .15s ease}
+#hud .hbtn svg{width:20px;height:20px;filter:saturate(.7)}
+#hud .hbtn .hl{font-size:12.5px;font-weight:700;color:var(--hc-ink2)}
+#hud .hbtn .hk{height:16px;min-width:17px;padding:0 4px;font-size:9.5px;line-height:13px;border-color:var(--hc-rimB);box-shadow:none;background:#fffdf899}
+#hud .hbtn:hover,#hud .hbtn:focus-visible{opacity:1;border-color:var(--hc-rimA);background:linear-gradient(180deg,#fffdf6,var(--hc-paper) 45%,var(--hc-paper2));
+  box-shadow:inset 0 2px 0 #fff,inset 0 -3px 0 #dcbf9670,0 3px 0 var(--hc-lip),0 9px 14px -6px var(--hc-drop)}
+#hud .hbtn:hover svg,#hud .hbtn:focus-visible svg,#hud .hbtn:active svg{filter:none}
+#hud .hbtn:hover .hl,#hud .hbtn:focus-visible .hl{color:var(--hc-ink)}
+#hud .hbtn:active{opacity:1;border-color:var(--hc-rimA);background:linear-gradient(180deg,var(--hc-paper2),var(--hc-paper))}
+#hud .hbtn.new,#hud .hbtn.got{opacity:1}
+#hud .hfree{top:calc(max(12px,env(safe-area-inset-top)) + 50px)}
+#hud #compass,#hud #dnClock,#hud .cmp-deg{background:linear-gradient(180deg,var(--hc-q),var(--hc-q2));border:1px solid var(--hc-qrim);box-shadow:inset 0 1px 0 #ffffff8c,var(--hc-qdrop)}
+@media (max-height:520px){
+  #hud .hbtn{height:34px;min-width:34px;border-radius:11px}
+  body.touch #hud .hbtn{height:40px;min-width:42px}
+  #hud .hbtn svg{width:19px;height:19px}
+  #hud .hfree{top:calc(max(12px,env(safe-area-inset-top)) + 44px)}
+}
+@media (hover:none){#hud .hbtn:hover{opacity:.8;background:linear-gradient(180deg,var(--hc-q),var(--hc-q2));border-color:var(--hc-qrim);box-shadow:inset 0 1px 0 #ffffff8c,0 1.5px 0 #a47a5238,var(--hc-qdrop)}#hud .hbtn:hover svg{filter:saturate(.7)}#hud .hbtn:hover .hl{color:var(--hc-ink2)}}

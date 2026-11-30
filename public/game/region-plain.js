@@ -449,7 +449,6 @@
   }
 
   /* ---------- 東北：觀景台地 ---------- */
-  const SCOPE = { on: 0, t: 0, fov: 72 };
   function buildPlateau(ks, kf) {
     const rd = seeded(511), CX = PLAT.x * K, CZ = PLAT.z * K, top = PLAT.top, L = Math.hypot(PLAT.dx, PLAT.dz), ra = Math.atan2(PLAT.dz / L, PLAT.dx / L);
     const Rw = a => PLAT.r * (1 + .09 * Math.sin(a * 3 + 1.3) + .05 * Math.sin(a * 5 + .4)) * K, at = (a, d) => [CX + Math.cos(a) * d, CZ + Math.sin(a) * d];
@@ -478,11 +477,10 @@
     { const [x, z] = P(-2.3, .3), f = Math.atan2(-x, -z), b = obj(ks, x, z, { ry: f, dy: -.02 }); // 面向工坊
       b(new THREE.BoxGeometry(1.5, .08, .44), '#a07850', 0, .46, 0); b(new THREE.BoxGeometry(1.5, .34, .06), '#8b6544', 0, .76, -.2, -.14); [-.62, .62].forEach(px => { b(new THREE.BoxGeometry(.08, .46, .4), '#6b4d33', px, .23, 0); b(new THREE.BoxGeometry(.08, .5, .06), '#6b4d33', px, .7, -.21, -.14); }); addCol({ x, z, r: .75 }); }
     { const [x, z] = P(-2.7, 1.25), l = obj(ks, x, z, { dy: -.02 }); l(new THREE.CylinderGeometry(.05, .07, 1.6, 6), '#4a3424', 0, .8, 0); l(new THREE.BoxGeometry(.3, .05, .3), '#3f2a1c', 0, 1.62, 0); l(new THREE.BoxGeometry(.2, .26, .2), '#ffd27a', 0, 1.78, 0, 0, 0, 0, 1, 1, 1, { gl: 1.2 }); l(new THREE.ConeGeometry(.22, .16, 4), '#3f2a1c', 0, 1.98, 0, 0, Math.PI / 4, 0); addCol({ x, z, r: .15 }); }
-    { const [x, z] = P(-1.75, 2.35), tx = SNOW.x * K, tz = SNOW.z * K, ry = Math.atan2(tx - x, tz - z), t = obj(ks, x, z, { dy: -.02 }); SCOPE.x = x; SCOPE.z = z;
-      t(new THREE.CylinderGeometry(.22, .3, .12, 8), '#64748b', 0, .06, 0); t(new THREE.CylinderGeometry(.06, .08, 1.05, 6), '#475569', 0, .6, 0); t(new THREE.SphereGeometry(.1, 8, 6), '#334155', 0, 1.14, 0);
-      const s = obj(ks, x, z, { dy: 1.2, ry }); s(new THREE.CylinderGeometry(.09, .12, .62, 10), '#f97316', 0, 0, .05, Math.PI / 2 - .12); s(new THREE.CylinderGeometry(.125, .125, .06, 10), '#fde68a', 0, .04, .34, Math.PI / 2 - .12); s(new THREE.CylinderGeometry(.05, .06, .14, 8), '#1f2937', 0, -.03, -.3, Math.PI / 2 - .12); s(new THREE.CylinderGeometry(.13, .13, .04, 10), '#fb923c', 0, .02, .18, Math.PI / 2 - .12);
+    { const [x, z] = P(-1.75, 2.35), tx = SNOW.X, tz = SNOW.Z, ty = SNOW.Y + .6, y0 = H(x, z) - .02, yaw = Math.atan2(tx - x, tz - z), pitch = Math.atan2(ty - (y0 + 1.19), Math.hypot(tx - x, tz - z)); // 鏡筒對準山脊頂的小家族（目鏡高 1.19）
+      PSC = Object.assign(scopeModel(x, z, y0, yaw, pitch), { home: [yaw, pitch], lim: [.42, .1, .2], zoom: 7, target: V3(tx, ty, tz), seen: scopeSeen }); // 望遠鏡（自己一個網格，鏡筒轉得動）：見下面的 scopeModel
       addCol({ x, z, r: .3 });
-      addInter(hitBox(.8, 1.6, .8, x, H(x, z) + .9, z, W.scene), 'nook', 'plain_scope', '看看望遠鏡', { act: scopeAct }); }
+      PSC.it = addInter(hitBox(.8, 1.6, .8, x, H(x, z) + .9, z, W.scene), 'nook', 'plain_scope', '看看望遠鏡', { act: scopeAct }); }
     { const [x, z] = P(1.7, -1.5); pine(ks, x, z, 1.25, 530); leaves(kf, x, z, 1.4, LOW ? 6 : 12, ['#b08a5a', '#8b6b47'], 531); }
     { const [x, z] = P(2.55, .9); let y = 0; [[.42, .14], [.34, .13], [.27, .12], [.2, .1], [.13, .09]].forEach(([r, h], i) => { rock(ks, x + (i % 2 - .5) * .04, z, r * 1.1, { y: H(x, z) + y + h * .45, sx: 1, sy: h / r * .9, sink: 0, col: false, mt: .8, seed: 540 + i }); y += h; }); addCol({ x, z, r: .4 }); }
     { const r = PLAT.r - .32; let prev = null; for (let a = 1.95; a <= 3.1; a += .23) { const [x, z] = at(a, Rw(a) * (r / PLAT.r)), p = V3(x, H(x, z), z), s = obj(ks, x, z, { dy: -.05 }); s(new THREE.CylinderGeometry(.06, .07, .85, 5), '#6b4d33', 0, .42, 0); if (prev) { seg(ks, V3(prev.x, prev.y + .72, prev.z), V3(p.x, p.y + .72, p.z), .035, '#8b6544', 5); seg(ks, V3(prev.x, prev.y + .4, prev.z), V3(p.x, p.y + .4, p.z), .03, '#8b6544', 5); } addCol({ x, z, r: .12 }); prev = p; } }
@@ -491,18 +489,256 @@
     // 台地北邊與東邊的山腳：比較高的松樹群，從平地看台地才有背景（緩坡在西北，不擋路）
     [[2, -7.2], [5.6, -5.6], [7.4, -2], [6.6, 2.8]].forEach(([bx, bz], j) => { const [x, z] = P(bx, bz); if (okAt(x, z, 1.2)) pine(ks, x, z, 1.25 + rd() * .3, 570 + j); });
   }
-  function scopeAct() {
-    if (SCOPE.on) return; const tx = SNOW.X, tz = SNOW.Z, ty = SNOW.Y + .6; // 瀑布正好在巨樹後面，改看山脊上的小家族
-    Object.assign(SCOPE, { on: 1, t: 0, fov: W.fov0 || 72, px: P.x, pz: P.z, yaw: Math.atan2(-(tx - P.x), -(tz - P.z)), pitch: Math.atan2(ty - (P.y + 1.6), Math.hypot(tx - P.x, tz - P.z)), said: false });
+  /* ---------- 望遠鏡：走到目鏡後面、彎腰、眼睛貼上去，再慢慢放大（可重用：W.scopeRig，之後空島上的望遠鏡也用這一套） ----------
+     按 E：鏡頭繞著望遠鏡走到目鏡後方的站位 → 彎腰（眼睛往前、往下到鏡筒軸上）→ 沿著鏡筒軸貼近目鏡：真的 3D 目鏡越來越大，
+     接手的是一張蓋滿畫面的「目鏡」（scLens：在著色器裡用光線算出眼罩、鏡筒內壁、場鏡；和真的目鏡同一個大小、同一個位置、同一個投影），
+     眼罩蓋滿整個畫面時才藏起望遠鏡模型和手（不然眼睛會在鏡筒裡看到它們）→ 場鏡透光 → 慢慢放大。
+     看的時候滑鼠／觸控拖曳小幅轉動鏡筒（有範圍、放越大轉越慢、有一點重量），模型跟著轉；E／Esc／空白鍵／移動＝放大退回、眼睛離開目鏡、站直、退一步。
+     減少動態（RM）：每一段都縮短、沒有晃動，但仍然是連續的（不硬切）。模型是自己的網格（才轉得動）：平常多 1 次繪製，看的時候再多 1 次（目鏡） */
+  const SC_R = .026, SC_ZN = .012, SC_CUP = 1.95; // 目鏡的內徑（公尺）、貼上去以後眼睛離眼罩多遠、眼罩外緣（× 內徑，和模型的眼罩一樣大）
+  const SCA = new THREE.Euler(0, 0, 0, 'YXZ'), SCM = new THREE.Matrix4(), SCV = new THREE.Vector3(), SCE = new THREE.Vector3(), SCD = new THREE.Vector3(), SCT = new THREE.Vector3();
+  // 望遠鏡模型：底座＋支柱不動、鏡筒（球關節以上）繞支點轉。o.parent：給了就不交給 cullChunks（空島自己管顯示）
+  // 回傳 { m, pv 支點（世界）, eye 目鏡（鏡筒本地：+z＝鏡筒指向）, yaw, pitch, aim(yaw, pitch), hide(on) }
+  function scopeModel(x, z, y0, yaw, pitch, o = {}) {
+    const k = kit(), PV = 1.04, AX = .15, Z = Math.PI / 2, at = (px, py, pz, rx = 0, rz = 0) => M4(x + px, y0 + py, z + pz, rx, 0, rz);
+    k.add(new THREE.CylinderGeometry(.22, .3, .12, 8), '#64748b', at(0, .06, 0));
+    k.add(new THREE.CylinderGeometry(.05, .075, PV - .14, 6), '#475569', at(0, .12 + (PV - .14) / 2, 0));
+    const h0 = k.n(), hp = (geo, col, px, py, pz, rx = Z, rz = 0) => k.add(geo, col, at(px, PV + py, pz, rx, rz)); // 鏡筒（CylinderGeometry 轉 rx＝90°：頂面朝 +z）
+    hp(new THREE.SphereGeometry(.07, 8, 6), '#334155', 0, 0, 0, 0);
+    hp(new THREE.BoxGeometry(.065, .06, .09), '#475569', 0, .05, 0, 0); hp(new THREE.BoxGeometry(.05, .018, .36), '#334155', 0, AX - .1, -.02, 0); // 托座、鳩尾板
+    hp(new THREE.CylinderGeometry(.098, .09, .64, 12), '#f97316', 0, AX, .02); // 鏡筒
+    hp(new THREE.CylinderGeometry(.118, .112, .17, 12), '#fde68a', 0, AX, .41); hp(new THREE.CylinderGeometry(.084, .084, .012, 12), '#1e3a5f', 0, AX, .5); // 遮光罩、物鏡
+    hp(new THREE.CylinderGeometry(.106, .106, .04, 12), '#fb923c', 0, AX, .25); [-.13, .07].forEach(zz => hp(new THREE.CylinderGeometry(.104, .104, .03, 12), '#334155', 0, AX, zz)); // 裝飾環、兩個鏡筒夾
+    hp(new THREE.CylinderGeometry(.092, .092, .03, 12), '#334155', 0, AX, -.31); hp(new THREE.CylinderGeometry(.036, .036, .1, 8), '#1f2937', 0, AX, -.37); // 後蓋、調焦筒
+    hp(new THREE.CylinderGeometry(.014, .014, .12, 6), '#94a3b8', 0, AX - .02, -.36, 0, Z); hp(new THREE.CylinderGeometry(.04, .05, .08, 10), '#111827', 0, AX, -.46); // 調焦鈕、目鏡＋往眼睛張開的眼罩
+    hp(new THREE.BoxGeometry(.016, .04, .016), '#334155', 0, AX + .1, .04, 0); hp(new THREE.CylinderGeometry(.021, .021, .2, 6), '#e2e8f0', 0, AX + .125, .04); // 尋星鏡
+    const m = k.done(mats().solid, o.far || 160, true), g = m.geometry, n = g.attributes.position.count - h0, pv = new THREE.Vector3(x, y0 + PV, z);
+    const ref = new Float32Array(n * 3), nref = new Float32Array(n * 3); // 鏡筒每個頂點相對支點的位置與法線（沒轉之前）
+    for (let i = 0; i < n * 3; i += 3) { const j = h0 * 3 + i; ref[i] = g.attributes.position.array[j] - pv.x; ref[i + 1] = g.attributes.position.array[j + 1] - pv.y; ref[i + 2] = g.attributes.position.array[j + 2] - pv.z; nref.set(g.attributes.normal.array.subarray(j, j + 3), i); }
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, y0 + .6, z), 1.1); // 鏡筒怎麼轉都在裡面
+    if (o.parent) { const i = W.chunks.indexOf(m); if (i >= 0) W.chunks.splice(i, 1); o.parent.add(m); }
+    const sc = { m, pv, y0, eye: new THREE.Vector3(0, AX, -.5), yaw, pitch, mask: 1,
+      aim(y, p) { // 轉鏡筒：只有那一段頂點重新擺（幾百個，只在轉過以後、看得到之前做一次）
+        sc.yaw = y; sc.pitch = p; SCM.makeRotationFromEuler(SCA.set(-p, y, 0)); const A = g.attributes.position, N = g.attributes.normal;
+        for (let i = 0; i < n * 3; i += 3) { SCV.fromArray(ref, i).applyMatrix4(SCM).add(pv).toArray(A.array, h0 * 3 + i); SCV.fromArray(nref, i).applyMatrix4(SCM).toArray(N.array, h0 * 3 + i); }
+        A.needsUpdate = N.needsUpdate = true;
+      },
+      hide(on) { if (on && m.layers.mask) { sc.mask = m.layers.mask; m.layers.mask = 0; } else if (!on && !m.layers.mask) m.layers.mask = sc.mask; } }; // 圖層清空＝鏡頭和陰影都不畫（cullChunks 只管 visible）
+    sc.aim(yaw, pitch); return sc;
+  }
+
+  // 蓋滿畫面的目鏡（一張全畫面的四邊形，最後才畫、不做深度測試）：眼睛在原點往 +z 看，鏡筒軸偏離眼睛 -uE；
+  // 眼罩那一端在 z＝uZ（外緣以外透明：還沒貼上去時看到的是真的模型）、內壁到 z＝uZf 的場鏡為止，場鏡裡透明（看到外面），
+  // 邊緣暗角、外紅內藍的色差、一道淡淡的反光。投影用放大前的視野（uTan、uAsp），所以放大時目鏡的框不會跟著變大
+  // 著色器裡只放 ASCII（有些手機驅動不收非 ASCII 字元，game.js 的規則）。各段的意思：
+  //   fw：內壁螺紋的反鋸齒（導數要在分支外面算）；s < uZ：眼罩，黑色橡膠，內緣一圈被鏡筒裡的光照到；
+  //   groove：內壁的螺紋；wall：光從場鏡那頭進來，越裡面越亮、底下那面比較亮；
+  //   s ≥ uZf：場鏡，透光以後是透明的（外面的景色），還沒透光是深色玻璃；cr／cb：色差只在最外圈，外紅內藍各一細圈
+  const SC_FS = `uniform float uA, uZ, uZf, uR, uL, uTan, uAsp; uniform vec2 uE; uniform vec3 uSky; varying vec2 vP;
+    void main() {
+      vec2 d = vec2(vP.x * uTan * uAsp, vP.y * uTan);
+      float a = dot(d, d), b = 2.0 * dot(uE, d), c = dot(uE, uE) - uR * uR, s = a > 1e-9 ? (-b + sqrt(max(b * b - 4.0 * a * c, 0.0))) / (2.0 * a) : 1e4;
+      float sf = min(s, uZf), f = sf / .0058, fw = fwidth(f) * 2.0 + .02;
+      vec3 base = vec3(.026, .028, .035), rgb; float al;
+      if (s < uZ) {
+        float r = length(uE + uZ * d) / uR; al = 1.0 - smoothstep(${SC_CUP - .1}, ${SC_CUP}, r);
+        rgb = (base + uSky * .07 * smoothstep(1.0, 1.1, r) * (1.0 - smoothstep(1.1, 1.6, r))) * al;
+      } else {
+        float k = clamp((sf - uZ) / max(uZf - uZ, 1e-4), 0.0, 1.0); vec2 p = (uE + sf * d) / uR;
+        float tri = abs(fract(f) - .5) * 2.0, groove = smoothstep(.62 - fw, .62 + fw, tri);
+        vec3 wall = base + uSky * (.04 + .5 * pow(k, 2.4)) * (.78 - .22 * p.y) * (1.0 - .3 * groove * (1.0 - k * .7)) + uSky * .22 * smoothstep(.86, 1.0, k);
+        if (s < uZf) { rgb = wall; al = 1.0; }
+        else {
+          float r = length(p), e = smoothstep(.955, 1.0, r);
+          float cr = smoothstep(.9, .972, r) * (1.0 - smoothstep(.972, 1.0, r)), cb = smoothstep(.82, .9, r) * (1.0 - smoothstep(.9, .955, r));
+          float arc = (1.0 - smoothstep(.0, .045, abs(r - .74))) * smoothstep(.35, .95, dot(p / max(r, 1e-4), vec2(-.7071, .7071)));
+          vec3 lens = (1.0 - uL) * (vec3(.03, .045, .07) + uSky * .06 * r) + uL * ((vec3(.5, .12, .05) * cr + vec3(.06, .16, .45) * cb) * .2 + vec3(.05) * arc);
+          float lensA = mix(.94, .55 * smoothstep(.45, 1.0, r), uL);
+          rgb = mix(lens, wall, e); al = mix(lensA, 1.0, e);
+        }
+      }
+      gl_FragColor = vec4(rgb, al) * uA;
+    }`;
+  const SR = { on: 0, ts: 1 }; // 正在看的那一架與各段進度（0～1）：A 走到站位、B 彎腰、L 貼近目鏡、T 場鏡透光、Z 放大、S 退一步
+  function scLens() {
+    if (SR.lens) return SR.lens;
+    const u = { uA: { value: 0 }, uZ: { value: .4 }, uZf: { value: .45 }, uR: { value: SC_R }, uL: { value: 0 }, uTan: { value: .73 }, uAsp: { value: 1.78 }, uE: { value: new THREE.Vector2() }, uSky: { value: new THREE.Color() } };
+    const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: 'varying vec2 vP; void main() { vP = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: SC_FS,
+      extensions: { derivatives: true }, transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }); // 預乘透明：變暗與色差的加色同一次畫完
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); m.frustumCulled = false; m.renderOrder = 1e6; m.layers.enableAll(); m.visible = false; m.matrixAutoUpdate = false; W.scene.add(m);
+    return (SR.lens = { m, u });
+  }
+  const scMoving = () => KEYS.has('KeyW') || KEYS.has('KeyA') || KEYS.has('KeyS') || KEYS.has('KeyD') || KEYS.has('ArrowUp') || KEYS.has('ArrowDown') || KEYS.has('ArrowLeft') || KEYS.has('ArrowRight') || !!(IN.jx || IN.jy);
+  const scE = t => t * t * t * (t * (t * 6 - 15) + 10); // 起步、停下都慢（smootherstep）
+  // 開始看：d＝scopeModel 的回傳值，再加上 home [yaw, pitch]（預設方向）、lim [左右, 往下, 往上]（可以轉多少，弧度）、zoom（放到多大，度）、target（V3）、seen()（看到目標時一次）
+  // 站得到嗎：腳和底座差不多高、水平 2.4 公尺內（準星的射線不測地形，看看類互動也沒有距離上限：斷崖下、遠處都不該「走」過去）。
+  // 也拿來每格開關互動提示（it.off），站不到就不出現「看看望遠鏡」
+  const scReach = d => !!P && Math.abs(P.y - d.y0) < .6 && Math.hypot(P.x - d.pv.x, P.z - d.pv.z) < 2.4;
+  // 走位時繞開碰撞（長椅、路燈、石堆…）：和 tryMove 一樣把點推到碰撞圓／方塊外面；碰撞清單在按 E 時抓一次（走位都在支點 3 公尺內）
+  const SCP = [0, 0];
+  function scPush(x, z) {
+    const hi = typeof ISLE !== 'undefined' && ISLE.high;
+    for (const c of SR.cols) {
+      if (c.yr ? (P.y < c.yr[0] || P.y > c.yr[1]) : hi) continue;
+      if (c.box) { const cx = clamp(x, c.box[0], c.box[2]), cz = clamp(z, c.box[1], c.box[3]), dx = x - cx, dz = z - cz, l = Math.hypot(dx, dz); if (l < P.r && l > 1e-4) { x = cx + dx / l * P.r; z = cz + dz / l * P.r; } }
+      else { const dx = x - c.x, dz = z - c.z, l = Math.hypot(dx, dz), R = c.r + P.r; if (l < R && l > 1e-4) { x = c.x + dx / l * R; z = c.z + dz / l * R; } }
+    }
+    SCP[0] = x; SCP[1] = z; return SCP;
+  }
+  function scopeUse(d) {
+    if (SR.on || !P || GUI.kind || RIDE.on || INTRO.on || TITLE.on) return false;
+    if (d.y0 != null && !scReach(d)) return false;
+    const lim = d.lim || [.4, .1, .2], oy = clamp(wrapA(d.yaw - d.home[0]), -lim[0], lim[0]), op = clamp(d.pitch - d.home[1], -lim[1], lim[2]);
+    // 站位（目鏡後方 0.72 公尺）踩不到同一個高度（台地邊緣、斷崖）：不走過去
+    { SCM.makeRotationFromEuler(SCA.set(-d.pitch, d.yaw, 0)); const e = SCE.copy(d.eye).applyMatrix4(SCM).add(d.pv), qx = e.x - Math.sin(d.yaw) * .72, qz = e.z - Math.cos(d.yaw) * .72;
+      if (d.y0 != null && Math.abs(G(qx, qz, P.y) - d.y0) > .45) return false; }
+    const sx = P.x, sz = P.z, eye = P.camY + P.eye, rm = RM();
+    Object.assign(SR, { on: 1, d, lim, out: 0, A: 0, B: 0, L: 0, T: 0, Z: 0, S: 0, hid: 0, said: 0, seeT: 0, hint: 0, t: 0, armed: !scMoving(), step: 0, gui: 0, gh: 0, warm: 1, rm, hud: 0,
+      oy, op, sy: oy, sp: op, vy: 0, vp: 0, hy: d.yaw, hp: d.pitch, eye0: P.eye, yaw0: P.yaw, pitch0: P.pitch, lx: sx, lz: sz, ly: P.yaw, lp: P.pitch, fovB: W.fov0 || 72, fovSet: null,
+      a0: Math.atan2(sx - d.pv.x, sz - d.pv.z), r0: Math.hypot(sx - d.pv.x, sz - d.pv.z), y0: eye, cols: [...colsNear(d.pv.x, d.pv.z)] });
+    const r1 = Math.hypot(d.eye.z, d.eye.x) + .72, arc = Math.abs(wrapA(Math.atan2(-Math.sin(d.yaw), -Math.cos(d.yaw)) - SR.a0)) * (SR.r0 + r1) / 2 + Math.abs(r1 - SR.r0); // 繞過去要走多遠（從正前方按 E 要繞半圈）
+    SR.dA = clamp(.35 + arc / 1.7, .5, 2.6) * (rm ? .6 : 1);
+    ['prompt', 'cross'].forEach(id => { const el = document.getElementById(id); if (el) el.style.visibility = 'hidden'; }); // 「看看望遠鏡」的提示和準心：已經在看了
+    // 先放進場景（全透明）畫一格：著色器在按下 E 的這一刻就編好，不會卡在貼近目鏡那一下；之後 uA＝0 的時候不畫（SR.warm）
+    scLens(); SR.lens.u.uA.value = 0; SR.lens.m.visible = true;
     sfx.tick && sfx.tick();
+    return true;
   }
+  // 離開：放大退回 → 場鏡變暗 → 眼睛離開目鏡 → 站直 → 退一步（scopeStep 依序做完才把控制還給玩家）
+  function scLeave() { if (SR.on && !SR.out) { SR.out = 1; scHint(false); } }
+  // 立刻結束（被傳送、上車、開場）：不動玩家的位置，只把借來的東西還回去
+  function scEnd() {
+    const d = SR.d; if (!SR.on) return; SR.on = 0;
+    if (SR.fovSet != null && W.fov0 === SR.fovSet) W.fov0 = SR.fovB; scHands(true); d.hide(false); if (d.yaw !== SR.hy || d.pitch !== SR.hp) d.aim(SR.hy, SR.hp);
+    if (SR.lens) { SR.lens.m.visible = false; SR.lens.u.uA.value = 0; } scHint(false); scHud(false);
+    ['prompt', 'cross'].forEach(id => { const el = document.getElementById(id); if (el) el.style.visibility = ''; });
+  }
+  // 看的時候打開「拿在手上的」介面（暫停的筆記本、地圖…：GX.mode＝held，道具是鏡頭前的 3D 模型）：道具正舉起來蓋住畫面，
+  // 放大、目鏡疊層、收起來的手一次還原（不然道具會在 7° 的視野裡被畫成一大團、被目鏡框住，或收在 SR.hold 裡最後才冒出來）。
+  // 眼睛還貼近目鏡時，望遠鏡模型先藏著（目鏡就在眼前 0.1～0.4 公尺，會擋在筆記本前面），站直到一半（B < 0.3）或介面收起來才放回來；
+  // 站直、退一步照常在介面後面慢慢做完。紙卡類（背包…）是畫在畫面上的 DOM，不用這樣：照常在介面後面慢慢退
+  function scGui() {
+    const d = SR.d; SR.gui = 1; SR.Z = SR.T = 0; scLeave(); scHud(false);
+    if (SR.hid) { SR.hid = 0; scHands(true); }
+    if (SR.B > .3) { d.hide(true); SR.gh = 1; } else if (!SR.gh) d.hide(false);
+    W.fov0 = SR.fovSet = SR.fovB; if (W.cam) { W.cam.fov = SR.fovB; W.cam.updateProjectionMatrix(); }
+    if (SR.lens) { SR.lens.m.visible = false; SR.lens.u.uA.value = 0; }
+  }
+  // 眼睛湊近目鏡時（L > 0.3），畫在最上層的目標星星（#wp）和教學小卡（#coach）淡掉：不然會浮在目鏡、黑色的眼罩上，像畫在鏡筒外面的網頁元件
+  function scHud(on) {
+    on = !!on; if (on === !!SR.hud) return; SR.hud = on ? 1 : 0; document.body.classList.toggle('scoping', on);
+    ['wp', 'coach'].forEach(id => { const el = document.getElementById(id); if (el) { el.style.transition = 'opacity .35s'; el.style.opacity = on ? '0' : ''; } });
+  }
+  // 手（和手上拿的東西）：眼睛貼在目鏡上時暫時收到一個不畫的群組裡（game.js 的 viewModelStep 每格都會把 VM.g.visible 設回來，所以不能只改 visible）
+  function scHands(show) {
+    if (typeof VM === 'undefined' || !W.cam) return; if (!SR.hold) { SR.hold = new THREE.Group(); SR.hold.visible = false; W.cam.add(SR.hold); }
+    [VM.g, VM.prop].forEach(o => { if (o) (show ? W.cam : SR.hold).add(o); });
+  }
+  // 操作提示：一行小字，不是卡片。桌機放右下角（和搭車的提示同一個位置）；手機右下是按鈕，改放快捷列上方的正中間。
+  // 每次出現都依當下的輸入方式重新擺（TOUCH 會隨實際輸入切換：先用滑鼠看過、再換觸控，不能留在右下角壓到按鈕）
+  function scHint(on) {
+    let h = document.getElementById('scopeHint');
+    if (!h && on) { h = document.createElement('div'); h.id = 'scopeHint'; Object.assign(h.style, { position: 'fixed', zIndex: 7, color: 'rgba(255,255,255,.86)', fontSize: '13px', letterSpacing: '.08em', pointerEvents: 'none', textShadow: '0 1px 6px rgba(0,0,0,.75)', opacity: '0', transition: 'opacity .6s', whiteSpace: 'nowrap' }); document.body.appendChild(h); }
+    if (!h) return; h.style.opacity = on ? '1' : '0'; if (!on) return;
+    h.textContent = TOUCH ? '拖曳畫面：轉動望遠鏡　推搖桿／手掌鍵：離開' : '移動滑鼠：轉動望遠鏡　E／Esc：離開';
+    // 觸控：貼在經驗條上面（快捷列的高度會隨畫面縮放）
+    if (TOUCH) {
+      const b = document.getElementById('xpbar') || document.getElementById('hotbar'), r = b && b.getBoundingClientRect();
+      Object.assign(h.style, { left: '50%', right: '', transform: 'translateX(-50%)', bottom: r && r.height ? Math.round(innerHeight - r.top + 8) + 'px' : 'calc(max(16px, env(safe-area-inset-bottom)) + 60px)' });
+    } else Object.assign(h.style, { left: '', right: '22px', transform: '', bottom: '26px' });
+  }
+  // E／F／Esc／空白鍵：看的時候都是「離開」（攔在 game.js 之前：不然 E 會去捏手上的東西、Esc 會打開筆記本、空白鍵會跳起來）
+  addEventListener('keydown', e => {
+    if (!SR.on || (typeof GUI !== 'undefined' && GUI.kind)) return; const k = e.code, tg = e.target;
+    if ((k !== 'KeyE' && k !== 'KeyF' && k !== 'Escape' && k !== 'Space') || (tg && /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) return;
+    e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return;
+    if (k === 'Escape' && typeof locked === 'function' && locked()) W.unlockByUs = true; // 瀏覽器會順便放開滑鼠：不要因此跳出暫停的筆記本
+    scLeave();
+  }, true);
+  // 鎖住滑鼠時按 Esc：瀏覽器自己拿去放開滑鼠，keydown 根本不會送到頁面。在 window 的捕獲階段先接住（比 game.js 掛在 document 上的早），
+  // 當作「離開」、不跳出暫停的筆記本。W.unlockByUs 已經是 true＝我們自己放開的（Alt 放開滑鼠…），不算離開
+  addEventListener('pointerlockchange', () => {
+    if (!SR.on || GUI.kind || W.unlockByUs || typeof locked !== 'function' || locked()) return;
+    W.unlockByUs = true; scLeave();
+  }, true);
+  addEventListener('pointerdown', e => { const t = e.target; if (!SR.on || GUI.kind || !(t && t.closest && t.closest('#btnAct, #btnJump'))) return; e.preventDefault(); e.stopImmediatePropagation(); scLeave(); }, true); // 手機：手掌鍵、跳躍鍵
+  // 每段的進度往前／往回推（SR.ts：開發者工具的時間倍率，測試截圖時停在某一段）
+  function scGo(k, on, dur, up, dt, sp) { if (on) SR[k] = clamp(SR[k] + (up ? 1 : -1) * dt * sp * SR.ts / dur, 0, 1); }
   function scopeStep(dt) {
-    if (!SCOPE.on) return; SCOPE.t += dt; const t = SCOPE.t;
-    if (Math.hypot(P.x - SCOPE.px, P.z - SCOPE.pz) > .8 || GUI.kind || t > 6) { W.fov0 = SCOPE.fov; SCOPE.on = 0; return; } // 走開、打開介面或看夠了：恢復視野
-    if (t < 1) { const k = Math.min(1, dt * 5); P.yaw += wrapA(SCOPE.yaw - P.yaw) * k; P.pitch += (SCOPE.pitch - P.pitch) * k; }
-    W.fov0 = SCOPE.fov + (7 - SCOPE.fov) * smooth(0, .9, t) * (1 - smooth(5.2, 6, t));
-    if (t > 1.3 && !SCOPE.said) { SCOPE.said = true; const msg = DN.night < .4 ? '望遠鏡裡，山脊頂上有三隻雪白的小史萊姆排排坐，正看著山谷！' : '山脊頂上亮著三個小小的光點……是三隻雪白的小史萊姆在發光！'; if (!eggHit('plain_scope', msg)) bark(SELF, msg); }
+    if (!SR.on) return; const d = SR.d, rm = SR.rm, sp = rm ? 1.7 : 1, lim = SR.lim; SR.t += dt;
+    if (RIDE.on || INTRO.on || TITLE.on || (typeof GOD !== 'undefined' && GOD.on) || Math.hypot(P.x - SR.lx, P.z - SR.lz) > 1.2) return scEnd(); // 被傳送、上車：玩家已經不在這裡
+    // 打開介面：拿在手上的（暫停的筆記本…）放大與目鏡一次還原（scGui），紙卡類照常慢慢退；身體都在介面後面慢慢離開。
+    // 介面收起來時還沒退完：目鏡疊層照常接手（SR.gui＝0）
+    if (GUI.kind) { if (!SR.gui && typeof GX !== 'undefined' && GX.mode === 'held') scGui(); else scLeave(); }
+    else if (SR.gui) SR.gui = 0;
+    if (!SR.armed) SR.armed = !scMoving(); else if (scMoving()) scLeave(); // 按 E 那一刻還按著的方向鍵不算：放開以後再按才算「走開」
+    if (!SR.out) {
+      scGo('A', 1, SR.dA, 1, dt, sp); scGo('B', SR.A > .7, .42, 1, dt, sp); scGo('L', SR.B > .92, .5, 1, dt, sp); scGo('T', SR.hid, .35, 1, dt, sp); scGo('Z', SR.T > .45, 1.05, 1, dt, sp);
+    } else {
+      scGo('Z', 1, .45, 0, dt, sp); scGo('T', SR.Z < .3, .22, 0, dt, sp); scGo('L', !SR.T && !SR.hid, .42, 0, dt, sp); scGo('B', SR.L < .35, .42, 0, dt, sp); scGo('S', SR.B < .5, .5, 1, dt, sp);
+    }
+    // 瞄準：game.js 的滑鼠／觸控照常加在 P.yaw／P.pitch 上，這裡把這一格加了多少換成鏡筒的轉動（放越大轉越慢、有範圍、帶一點重量）
+    const dy = wrapA(P.yaw - SR.ly), dpt = P.pitch - SR.lp;
+    if (SR.hid && !SR.out) { const k = W.cam.fov / SR.fovB * .9; SR.oy = clamp(SR.oy + dy * k, -lim[0], lim[0]); SR.op = clamp(SR.op + dpt * k, -lim[1], lim[2]); }
+    const ky = Math.min(1, dt * 8), py0 = SR.sy, pp0 = SR.sp; SR.sy += (SR.oy - SR.sy) * ky; SR.sp += (SR.op - SR.sp) * ky;
+    SR.vy += ((SR.sy - py0) / Math.max(dt, 1e-3) - SR.vy) * Math.min(1, dt * 10); SR.vp += ((SR.sp - pp0) / Math.max(dt, 1e-3) - SR.vp) * Math.min(1, dt * 10);
+    const yaw = SR.hy = d.home[0] + SR.sy, pitch = SR.hp = d.home[1] + SR.sp;
+    // 目鏡的位置與鏡筒方向
+    SCM.makeRotationFromEuler(SCA.set(-pitch, yaw, 0)); const E = SCE.copy(d.eye).applyMatrix4(SCM).add(d.pv), dir = SCD.set(0, 0, 1).applyMatrix4(SCM), hx = Math.sin(yaw), hz = Math.cos(yaw);
+    const eA = scE(SR.A), eB = scE(SR.B), eL = scE(SR.L), eS = scE(SR.S), pv = d.pv;
+    // A：繞著支點走到站位（目鏡後方 0.72 公尺，站直），走的時候頭有一點點起伏
+    const s1x = E.x - hx * .72 - pv.x, s1z = E.z - hz * .72 - pv.z, aa = SR.a0 + wrapA(Math.atan2(s1x, s1z) - SR.a0) * eA, rr = SR.r0 + (Math.hypot(s1x, s1z) - SR.r0) * eA;
+    const nSt = Math.max(1, Math.round(Math.hypot(SR.r0 * Math.sin(SR.a0) - s1x, SR.r0 * Math.cos(SR.a0) - s1z) / .55));
+    let px = pv.x + Math.sin(aa) * rr, pz = pv.z + Math.cos(aa) * rr, py = P.camY + SR.eye0 - (rm ? 0 : .022 * Math.abs(Math.sin(eA * Math.PI * nSt)) * (1 - eB));
+    if (!SR.out && SR.A < 1 && Math.floor(eA * nSt + .5) > SR.step) { SR.step = Math.floor(eA * nSt + .5); try { sfx.step(footAt(), .45); } catch (e) { } }
+    // S：站直以後往後退一步。站的位置（走位＋退一步）先繞開碰撞，彎腰再從這裡出發（眼睛本來就要靠近鏡筒，不推）
+    px -= hx * .38 * eS; pz -= hz * .38 * eS;
+    { const q = scPush(px, pz); px = q[0]; pz = q[1]; }
+    // 保險：走位途中腳下和底座差太多（台地邊緣）就不再往前，改成離開
+    if (!SR.out && SR.A < 1 && d.y0 != null && Math.abs(G(px, pz, P.y) - d.y0) > .65) scLeave();
+    // B＋L：彎腰到鏡筒軸上（目鏡後 0.40），再沿著軸貼近；真的鏡頭停在目鏡後 0.10（再近會被近裁切面切掉），更近的交給 scLens
+    const zl = .40 + (SC_ZN - .40) * eL, dr = Math.max(.1, zl);
+    px += (E.x - dir.x * dr - px) * eB; py += (E.y - dir.y * dr - py) * eB; pz += (E.z - dir.z * dr - pz) * eB;
+    // 看著目鏡前方一點（鏡筒軸上）：站著時是低頭看目鏡，彎下去以後自然就順著鏡筒看出去
+    const qx = E.x + dir.x * .6 - px, qy = E.y + dir.y * .6 - py, qz = E.z + dir.z * .6 - pz, eT = scE(SR.T), sw = rm ? 0 : eT;
+    let ly = Math.atan2(-qx, -qz), lp = Math.atan2(qy, Math.hypot(qx, qz)); const eA2 = scE(Math.min(1, SR.A * 1.3));
+    ly = SR.yaw0 + wrapA(ly - SR.yaw0) * eA2; lp = SR.pitch0 + (lp - SR.pitch0) * eA2; lp += (-.1 - lp) * eS;
+    const t = SR.t; ly += sw * .0014 * (Math.sin(t * .8 + .5) * .7 + Math.sin(t * 1.9) * .3); lp += sw * .0012 * (Math.sin(t * 1.13 + 1) * .7 + Math.sin(t * 2.3 + 2) * .3 + Math.sin(t * 1.6) * .4); // 手扶著鏡筒、呼吸的輕微晃動
+    // 潛行也關掉：cameraStep 潛行時視野減 4°，放大和目鏡的投影都會差一截
+    P.x = SR.lx = px; P.z = SR.lz = pz; P.vx = P.vz = 0; P.jb = 0; P.running = P.sneak = false; P.eye = py - P.camY; P.yaw = SR.ly = SR.yaw0 + wrapA(ly - SR.yaw0); P.pitch = SR.lp = lp;
+    // 放大：改 W.fov0（cameraStep 會平順地跟過去）；中途換了畫面方向（resizeWorld 會重設 W.fov0）就改用新的基準
+    if (SR.fovSet != null && W.fov0 !== SR.fovSet) SR.fovB = W.fov0;
+    const zt = scE(SR.Z); W.fov0 = SR.fovSet = SR.fovB + ((d.zoom || 7) - SR.fovB) * zt;
+    // 目鏡：和真的目鏡同一個大小、同一個投影；眼罩蓋滿整個畫面才藏起模型與手、才讓場鏡透光
+    const L = SR.lens, u = L.u, cam = W.cam, tn = Math.tan(SR.fovB * Math.PI / 360), asp = cam.aspect, tm = tn * Math.min(1, asp), zf = SC_R / (.86 * tm); // 貼上去以後場鏡佔短邊的 86%
+    u.uZ.value = zl; u.uZf.value = zl + zf - SC_ZN; u.uTan.value = tn; u.uAsp.value = asp; u.uL.value = eT;
+    // 全透明時不畫（手機 LOW 省一次全畫面混合）；按 E 的那一格例外：先編好著色器。開過介面（SR.gui）就不再畫，不會蓋在手上的筆記本上
+    u.uA.value = SR.gui ? 0 : 1 - smooth(.16, .24, zl); L.m.visible = u.uA.value > 0 || SR.warm > 0; SR.warm = 0;
+    const cover = SC_CUP * SC_R / zl / tn > Math.hypot(asp, 1) * 1.08;
+    if (!SR.hid && cover && u.uA.value >= 1 && !SR.out) { SR.hid = 1; d.hide(true); scHands(false); try { sfx.tick && sfx.tick(); } catch (e) { } }
+    if (SR.hid && SR.out && !SR.T) { SR.hid = 0; if (d.yaw !== yaw || d.pitch !== pitch) d.aim(yaw, pitch); d.hide(false); scHands(true); }
+    scHud(!SR.gui && SR.L > .3);
+    if (SR.gh && (SR.B < .3 || !SR.gui)) { SR.gh = 0; if (d.yaw !== yaw || d.pitch !== pitch) d.aim(yaw, pitch); d.hide(false); }
+    const sky = W.scene.fog ? W.scene.fog.color : W.scene.background && W.scene.background.isColor ? W.scene.background : null; if (sky) u.uSky.value.copy(sky).convertLinearToSRGB(); else u.uSky.value.setRGB(.7, .8, .9);
+    u.uE.value.set(clamp(sw * (.0011 * Math.sin(t * .8) + .0005 * Math.sin(t * 2.1 + 1)) - (rm ? 0 : SR.vy * .015), -.006, .006), clamp(sw * (.0009 * Math.sin(t * 1.05 + 2) + .0004 * Math.sin(t * 2.6)) + (rm ? 0 : SR.vp * .015), -.006, .006)); // 眼睛在目鏡後面輕輕晃、轉動時落後一點：鏡筒內壁跟著偏，看得出是立體的
+    // 提示（底下一行小字，幾秒後淡掉）、看到目標
+    if (!SR.out && SR.T >= 1 && !SR.hint) { SR.hint = t; scHint(true); } else if (SR.hint && t - SR.hint > 4.5) scHint(false);
+    if (!SR.said && !SR.out && SR.Z > .92 && d.target) {
+      const f = cam.getWorldDirection(SCT), c = cam.position, tx = d.target.x - c.x, ty = d.target.y - c.y, tz = d.target.z - c.z, l = Math.hypot(tx, ty, tz) || 1;
+      if (Math.acos(clamp((f.x * tx + f.y * ty + f.z * tz) / l, -1, 1)) < cam.fov * Math.PI / 360 * .7) { SR.seeT += dt; if (SR.seeT > .5) { SR.said = 1; d.seen && d.seen(); } } else SR.seeT = 0;
+    }
+    if (SR.out && SR.S >= 1 && !SR.B && !SR.L && !SR.Z) { W.fov0 = SR.fovB; SR.fovSet = null; scEnd(); } // 退好一步：把控制還給玩家
   }
+  // 台地上的那一架：對準山脊頂的雪地小家族（瀑布正好在巨樹後面），看清楚了就是彩蛋
+  let PSC = null;
+  function scopeAct() { if (PSC) scopeUse(PSC); }
+  function scopeSeen() { const msg = DN.night < .4 ? '望遠鏡裡，山脊頂上有三隻雪白的小史萊姆排排坐，正看著山谷！' : '山脊頂上亮著三個小小的光點……是三隻雪白的小史萊姆在發光！'; if (!eggHit('plain_scope', msg)) bark(SELF, msg); }
+  // 不跟著中央平地的距離剔除：被傳送走的那一格也要能收尾。互動提示只在站得到的時候出現（斷崖下、太遠都不出現）
+  regionStep(dt => { if (PSC && PSC.it && P) PSC.it.off = !scReach(PSC); scopeStep(dt); });
+  regionBuild(() => {
+    W.scopeRig = { build: scopeModel, use: scopeUse, leave: scLeave, on: () => !!SR.on, state: () => SR, plain: () => PSC,
+      eyeAt: (d = SR.d || PSC) => (SCM.makeRotationFromEuler(SCA.set(-d.pitch, d.yaw, 0)), d.eye.clone().applyMatrix4(SCM).add(d.pv)) }; // 開發者工具／測試用
+  });
 
   /* ---------- 西北：白樺丘 ---------- */
   const HAM = { on: 0, t: 0 };
@@ -749,6 +985,6 @@
   regionStep((dt, t) => {
     if (!P) return; if (MT) MT.U.value = DN.night;
     const bx = P.x / K, bz = P.z / K; if (inCity() || Math.max(Math.abs(bx), Math.abs(bz)) > 60) { if (DF) DF.im.visible = false; if (BF) BF.im.visible = false; return; } // 不在中央平地附近（或在城市）：什麼都不用算，蟲子也不畫
-    dfStep(dt, t); bfStep(dt, t); scopeStep(dt); hamStep(dt); starLie(dt); stepStep();
+    dfStep(dt, t); bfStep(dt, t); hamStep(dt); starLie(dt); stepStep();
   });
 })();

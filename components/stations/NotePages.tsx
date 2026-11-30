@@ -86,9 +86,9 @@ function KeyboardMap() {
       <section className="km-g">
         <h4 className="km-h">手帳、筆記本</h4>
         <ul className="km-l">
-          <li><K>I</K><i>／</i><K w={2.6}>Tab</K><span>工坊手帳：背包、圖鑑、收起來的紙</span></li>
+          <li><K>B</K><span>背包：東西、手帳、圖鑑、收起來的紙（拖曳換位置；指著東西按 1～9 放進快捷列）</span></li>
           <li><K w={2.6}>Esc</K><span>這本筆記本</span></li>
-          <li><K>M</K><span>筆記本裡的手繪地圖（走過的地方才畫上去）</span></li>
+          <li><K>M</K><span>攤開大地圖（左下角的小地圖攤開成一整張；走過的地方才畫上去），再按一次收起</span></li>
           <li><i>按住</i><K w={2.6}>Tab</K><span>畫面上的錢、粉絲、目標全部攤開</span></li>
           <li><K w={2.6}>Alt</K><span>暫時放開滑鼠（遊戲不會停）</span></li>
         </ul>
@@ -105,7 +105,7 @@ function KeyboardMap() {
 // 觸控：橫拿的手機，畫上搖桿、滑動與右下的按鈕（位置和 HUD 一樣），旁邊用號碼對照
 function TouchMap() {
   const n = (x: number, y: number, i: number) => <g className="km-num"><circle cx={x} cy={y} r="8" /><text x={x} y={y + 4}>{i}</text></g>;
-  const base: [string, string][] = [['左半邊拖曳', '走路'], ['右半邊滑動', '轉頭看；點一下東西也能用'], ['手掌', '捏史萊姆、用工作站（按住連續捏）'], ['箭頭', '跳一下'], ['閃電', '跑'], ['腳印', '躡手躡腳，怕生的史萊姆比較不會發現'], ['右上角', '工坊手帳、這本筆記本']];
+  const base: [string, string][] = [['左半邊拖曳', '走路'], ['右半邊滑動', '轉頭看；點一下東西也能用'], ['手掌', '捏史萊姆、用工作站（按住連續捏）'], ['箭頭', '跳一下'], ['閃電', '跑'], ['腳印', '躡手躡腳，怕生的史萊姆比較不會發現'], ['右上角', '背包、這本筆記本'], [typeof innerWidth !== 'undefined' && innerWidth < 641 ? '右邊的小地圖' : '左上角的小地圖', '點一下攤開大地圖']]; // 直拿時小地圖在右邊、時鐘條下面（minimap.js 的 mmPlace）
   const sky = isleTouchRows(), bow = isleHelp().bow, rows = [...base, ...sky], bi = sky.findIndex(([a]) => a.startsWith('弓')); // 空島的幾行照號碼接在後面（有傘、有弓才有）；bi＝弓鍵那一行（手機圖上的號碼）
   return (
     <div className="km-touch">
@@ -121,7 +121,8 @@ function TouchMap() {
         <circle cx="222" cy="80" r="10" /><path transform="translate(215.4 73.4) scale(.55)" d="M8 3c-1.7 0-2.5 2-2.5 4.5S6.6 12 8 12s2.3-2 2.3-4.5S9.7 3 8 3zM16 8c-1.6 0-2.4 2-2.4 4.3s.9 4.2 2.4 4.2 2.4-1.9 2.4-4.2S17.6 8 16 8z" />
         <rect x="244" y="22" width="13" height="11" rx="3" /><rect x="261" y="22" width="13" height="11" rx="3" />
         {bow && <><circle cx="188" cy="108" r="9" /><path transform="translate(188 108) scale(.55)" d="M-5 -9q11 9 0 18M-5 -9v18M-9 0h13" /></>/* 弓鍵：跳躍鍵左邊（ui.md 10.3：和跳躍鍵、號碼 4 的圓心距離 31.6、23.3，不重疊） */}
-        {n(30, 66, 1)}{n(168, 36, 2)}{n(278, 126, 3)}{n(200, 128, 4)}{n(278, 56, 5)}{n(202, 66, 6)}{n(234, 40, 7)}
+        <circle cx="38" cy="44" r="11" className="km-hl" />{/* 左上角的小地圖（minimap.js） */}
+        {n(30, 66, 1)}{n(168, 36, 2)}{n(278, 126, 3)}{n(200, 128, 4)}{n(278, 56, 5)}{n(202, 66, 6)}{n(234, 40, 7)}{n(58, 30, 8)}
         {bow && bi >= 0 && n(170, 112, base.length + 1 + bi)}
       </svg>
       <ol className="km-legend">

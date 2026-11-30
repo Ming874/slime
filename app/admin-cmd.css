@@ -1,0 +1,146 @@
+/* =====================================================================
+   管理員指令列（public/game/admin-cmd.js）：按 / 從畫面下方滑出的一張「便條」＋上面一張筆記紙（指令與候選）。
+   長相：和 HUD 同一套「奶油色的軟糖」（app/hud.css 的 --hc-* 色票：奶油紙、可可色描邊、底下一條糖邊），加上縫線、
+   手寫字（"Slime Hand"）、薄荷色的史萊姆小章；選中的那一行像螢光筆畫過；夜晚跟著 HUD 暗一階；
+   回饋是一行小字（關掉之後在原處留幾秒）。遊戲照常在動，不開畫面中央的卡片。
+   字不被裁：說明太長就換行（窄螢幕改上下排），候選太多就在紙裡捲動。
+   ===================================================================== */
+#acmd{
+  --hand:"Slime Hand","Noteworthy","Bradley Hand","Segoe Print","Ink Free","Hannotate TC","HanziPen TC","Kaiti TC","BiauKai","STKaiti","DFKai-SB","標楷體","KaiTi","楷体","AR PL UKai TW","TW-Kai",serif;
+  --ink:var(--hc-ink,#4a3226);--ink2:var(--hc-ink2,#87695a);--pen:#c2410c;--ok:#15803d;--warn:#b45309;--bad:#b91c1c;
+  --paper:var(--hc-paper,#fffaf0);--paper2:var(--hc-paper2,#f6e8d1);--kraft:var(--hc-rimA,#6b4934b3);--kraft2:var(--hc-lip,#c49c71);
+  --drop:var(--hc-drop,#2c170b73);--mint:var(--hc-mint,#8fe0c0);--mint2:var(--hc-mint2,#5cc79f);--honey:var(--hc-honey,#ffd36e);--honey2:var(--hc-honey2,#f0a93b);
+  --rule:#e4d8c4;--margin:#f2b5ac;
+  --acmd-b:calc(var(--slot) + 52px + env(safe-area-inset-bottom));
+  position:absolute;left:max(12px,env(safe-area-inset-left));bottom:var(--acmd-b);width:min(640px,calc(100vw - 24px));z-index:6;
+  pointer-events:none;text-shadow:none;font-family:var(--hand);color:var(--ink);font-size:16px;-webkit-font-smoothing:antialiased}
+body.touch #acmd{--acmd-b:calc(10px + env(safe-area-inset-bottom))}
+/* 桌機左下角有小地圖：指令列與關掉後的回饋讓到小地圖右邊（和 minimap.css 讓 #log 的規則一樣） */
+body.mmon:not(.touch) #acmd{left:calc(clamp(128px,24vh,184px) + 46px + env(safe-area-inset-left));width:min(640px,calc(100vw - clamp(128px,24vh,184px) - 60px))}
+
+/* ---------- 滑出 ---------- */
+#acmd .acmd-pane{display:flex;flex-direction:column;gap:7px;
+  transform:translateY(calc(100% + var(--acmd-b) + 24px));opacity:0;visibility:hidden;
+  transition:transform .3s cubic-bezier(.2,.9,.25,1.12),opacity .18s ease-out,visibility 0s linear .3s}
+#acmd.on .acmd-pane{transform:none;opacity:1;visibility:visible;pointer-events:auto;transition-delay:0s}
+
+/* ---------- 便條（輸入列） ---------- */
+#acmd .acmd-bar{position:relative;display:flex;align-items:center;gap:8px;padding:6px 8px 6px 7px;border-radius:18px;
+  background:linear-gradient(var(--paper),var(--paper2));border:2px solid var(--kraft);
+  box-shadow:inset 0 1.5px 0 #fff,inset 0 -2.5px 0 #d9bd9640,0 3px 0 var(--kraft2),0 12px 26px -8px var(--drop)}
+#acmd .acmd-bar::before{content:"";position:absolute;inset:4px;border:1.5px dashed #d9b98f;border-radius:13px;pointer-events:none} /* 縫線 */
+#acmd .acmd-drop{flex:0 0 auto;width:36px;height:36px;display:grid;place-items:center;border-radius:50%;
+  background:radial-gradient(circle at 50% 38%,#ffffff 0 30%,#eefbf4 60%,#cdeedd);box-shadow:inset 0 -2px 0 color-mix(in srgb,var(--mint2) 55%,transparent),0 0 0 1.5px #6b493433}
+#acmd .acmd-drop svg{width:28px;height:28px;overflow:visible;animation:acmdBob 2.6s ease-in-out infinite}
+#acmd .acmd-drop .b{fill:var(--mint);stroke:#2f8f69;stroke-width:1.6;stroke-linejoin:round}
+#acmd .acmd-drop .h{fill:#ffffffd0}
+#acmd .acmd-drop .e{fill:#1e3a32}
+#acmd .acmd-drop .m{fill:none;stroke:#1e3a32;stroke-width:1.4;stroke-linecap:round}
+@keyframes acmdBob{0%,100%{transform:translateY(0) scale(1,1)}50%{transform:translateY(.6px) scale(1.05,.95)}}
+#acmd .acmd-field{position:relative;flex:1 1 auto;min-width:0}
+#acmd .acmd-field input,#acmd .acmd-ghost{font:400 19px/1.3 var(--hand);letter-spacing:.02em;padding:7px 4px}
+#acmd .acmd-field input{display:block;width:100%;border:0;outline:0;background:transparent;color:var(--ink);caret-color:var(--pen);user-select:text;-webkit-user-select:text}
+#acmd .acmd-field input::placeholder{color:#b3a48c}
+#acmd .acmd-ghost{position:absolute;inset:0;white-space:pre;overflow:hidden;pointer-events:none;color:transparent}
+#acmd .acmd-ghost i{font-style:normal;color:#bba98c}
+#acmd .acmd-ghost[hidden]{display:none}
+/* 觸控才出現的「執行」：糖果色的圓鈕 */
+#acmd .acmd-go{flex:0 0 auto;font:700 16px/1 var(--hand);letter-spacing:.08em;color:var(--ink);padding:10px 16px;border-radius:999px;cursor:pointer;
+  background:linear-gradient(#ffe7a6,var(--honey));border:1.5px solid var(--kraft);box-shadow:inset 0 1.5px 0 #fff9,0 3px 0 var(--honey2)}
+#acmd .acmd-go:active{transform:translateY(2px);box-shadow:inset 0 1.5px 0 #fff9,0 1px 0 var(--honey2)}
+body:not(.touch) #acmd .acmd-go{display:none}
+#acmd .acmd-x{flex:0 0 auto;width:34px;height:34px;display:grid;place-items:center;border-radius:50%;cursor:pointer;
+  background:linear-gradient(var(--paper),var(--paper2));border:1.5px solid var(--kraft);color:var(--ink2);box-shadow:inset 0 1px 0 #fff,0 2px 0 var(--kraft2)}
+#acmd .acmd-x svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
+#acmd .acmd-x:hover{background:#fbefd9}
+body.touch #acmd .acmd-x{width:40px;height:40px}
+
+/* ---------- 筆記紙（指令與候選） ---------- */
+#acmd .acmd-sug{position:relative;border-radius:14px 14px 12px 12px;padding:10px 10px 6px 38px;
+  background:linear-gradient(90deg,transparent 27px,var(--margin) 27px 28.5px,transparent 28.5px),var(--paper);
+  border:1.5px solid var(--kraft);box-shadow:inset 0 1.5px 0 #fff,0 2px 0 var(--kraft2),0 14px 28px -10px var(--drop)}
+#acmd .acmd-sug::before{content:"";position:absolute;top:-10px;left:50%;width:92px;height:19px;transform:translateX(-50%) rotate(-2.5deg); /* 紙膠帶 */
+  background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--mint) 75%,#fff) 0 7px,color-mix(in srgb,var(--mint) 40%,#fff) 7px 14px);box-shadow:0 1px 2px #0002;border-radius:2px;opacity:.95}
+#acmd .acmd-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;padding:2px 8px 6px;font-size:14px;color:var(--ink2);border-bottom:1.5px solid var(--rule)}
+#acmd .acmd-head b{font-size:16px;color:var(--pen);letter-spacing:.06em}
+#acmd .acmd-head b.bad{color:var(--bad)}
+#acmd .acmd-head .use{color:var(--ink2);font-size:15px}
+#acmd .acmd-head .use em{font-style:normal;color:var(--ink);text-decoration:underline wavy #f59e0b 1.5px;text-underline-offset:4px}
+#acmd .acmd-head .d{flex:1 1 12em;min-width:0}
+/* 高度：admin-cmd.js 的 acmdFit 量上方 HUD（指南針、時間條、上帝視角的膠囊…）實際的下緣後直接給 max-height；這裡只是量之前的預設。
+   左邊多 28px 的內距（再用負邊距拉回去）：選中那一行的手畫箭頭在紅線上，要留在捲動框裡才不會被裁掉 */
+#acmd .acmd-list{position:relative;max-height:min(300px,40svh);overflow-y:auto;overscroll-behavior:contain;
+  scrollbar-width:thin;scrollbar-color:#d8c2a0 transparent;padding:2px 0 2px 28px;margin-left:-28px}
+#acmd .acmd-list[hidden]{display:none}
+/* 下面還有：最後一截淡出，紙角貼一張「↓ 還有 N 個」的小籤（點了往下捲） */
+#acmd .acmd-list.more{-webkit-mask-image:linear-gradient(#000 calc(100% - 30px),#0000 calc(100% - 2px));mask-image:linear-gradient(#000 calc(100% - 30px),#0000 calc(100% - 2px))}
+#acmd .acmd-more{position:absolute;right:16px;z-index:1;padding:1px 11px 2px;border-radius:999px;cursor:pointer;font-size:14px;line-height:1.5;color:var(--pen);white-space:nowrap;
+  background:linear-gradient(var(--paper),var(--paper2));border:1.5px solid var(--kraft);box-shadow:inset 0 1px 0 #fff,0 2px 0 var(--kraft2);transform:rotate(-2deg)}
+#acmd .acmd-more[hidden]{display:none}
+#acmd .acmd-more i{display:inline-block;font-style:normal;margin-right:3px;animation:acmdNudge 1.6s ease-in-out infinite}
+@keyframes acmdNudge{0%,100%{transform:none}50%{transform:translateY(2px)}}
+#acmd .acmd-row{position:relative;display:flex;flex-wrap:wrap;align-items:baseline;gap:1px 12px;padding:5px 8px 5px 8px;border-bottom:1px solid var(--rule);cursor:pointer;border-radius:3px}
+/* 觸控：每個候選至少 44px 高，手指才不會點到隔壁（雲港、雲朵牧場） */
+body.touch #acmd .acmd-row{padding:9px 8px;min-height:44px;align-items:center;box-sizing:border-box}
+#acmd .acmd-row:last-child{border-bottom:0}
+#acmd .acmd-row .l{flex:0 0 auto;display:inline-flex;align-items:baseline;gap:8px;min-width:8.5em}
+#acmd .acmd-row .n{font-weight:700;font-size:17px;color:var(--ink);letter-spacing:.02em}
+#acmd .acmd-row .n u{text-decoration:none;color:var(--pen)}
+#acmd .acmd-row .a{font-size:14px;color:var(--ink2);opacity:.85}
+#acmd .acmd-row .d{flex:1 1 13em;min-width:0;font-size:15px;color:var(--ink2)}
+#acmd .acmd-row .dot{align-self:center;width:12px;height:10px;border-radius:50% 50% 45% 45%/60% 60% 40% 40%;background:var(--c);box-shadow:inset 0 -2px 0 #0002,0 0 0 1.5px #ffffffc0,0 0 0 2.5px #0002}
+#acmd .acmd-row:hover{background:color-mix(in srgb,var(--honey) 22%,transparent)}
+/* 選中的那一行：螢光筆畫過、紅線那邊有一個手畫的箭頭 */
+#acmd .acmd-row.sel{background:linear-gradient(176deg,transparent 0 14%,color-mix(in srgb,var(--honey) 78%,transparent) 16% 86%,transparent 88%)}
+#acmd .acmd-row.sel::before{content:"➜";position:absolute;left:-27px;top:50%;transform:translateY(-52%) rotate(-6deg);color:var(--pen);font:700 15px/1 var(--hand)}
+#acmd .acmd-keys{display:flex;flex-wrap:wrap;gap:4px 14px;padding:6px 8px 2px;font-size:13px;color:var(--ink2);border-top:1.5px solid var(--rule)}
+#acmd .acmd-keys span{display:inline-flex;align-items:center;gap:4px}
+#acmd .acmd-keys b{font-weight:400}
+#acmd kbd{font:700 11px/1 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;min-width:16px;text-align:center;padding:3px 6px 2px;border-radius:6px;color:var(--ink);
+  background:linear-gradient(#fff,var(--paper2));border:1px solid var(--kraft);box-shadow:0 2px 0 var(--kraft2)}
+body.touch #acmd .acmd-keys{display:none}
+
+/* ---------- 回饋（一行小字） ---------- */
+#acmd .acmd-say,#acmd .acmd-echo{align-self:flex-start;max-width:100%;padding:4px 13px 4px 11px;border-radius:999px;font-size:15px;line-height:1.35;color:var(--ink);
+  background:linear-gradient(var(--paper),var(--paper2));border:1.5px solid var(--kraft);box-shadow:inset 0 1px 0 #fff,0 2px 0 var(--kraft2),0 6px 12px -6px var(--drop)}
+#acmd .acmd-say[hidden],#acmd .acmd-say:empty{display:none}
+#acmd :is(.acmd-say,.acmd-echo)::before{font-weight:700;margin-right:5px}
+#acmd :is(.acmd-say,.acmd-echo).ok::before{content:"✓";color:var(--ok)}
+#acmd :is(.acmd-say,.acmd-echo).warn::before{content:"！";color:var(--warn)}
+#acmd :is(.acmd-say,.acmd-echo).err{color:var(--bad)}
+#acmd :is(.acmd-say,.acmd-echo).err::before{content:"✗"}
+#acmd .acmd-echo{position:absolute;left:2px;bottom:4px;opacity:0;transform:translateY(6px);transition:opacity .35s,transform .35s;pointer-events:none}
+#acmd .acmd-echo.show{opacity:1;transform:none}
+#acmd.on .acmd-echo{display:none}
+
+/* ---------- 指令列開著時：左下的訊息與教學提示先藏起來（同一個位置）；觸控時搖桿與快捷列讓出下方 ---------- */
+body.acmd-on :is(#log,#coach){opacity:0;transition:opacity .2s}
+body.touch.acmd-on :is(#touch,#bottom){opacity:0;pointer-events:none;transition:opacity .2s}
+/* 手機的小地圖在左上、正好在紙的位置：先收起來；上帝視角的操作提示（8 秒那一行）也先收，膠囊留著（acmdFit 會讓紙停在它下面） */
+body.touch.acmd-on #mmap{opacity:0;pointer-events:none}
+body.acmd-on #godHud .gk{opacity:0;transition:opacity .2s}
+/* 上方放不下（手機鍵盤彈出、矮螢幕又開著上帝視角）：acmdFit 先收起標題與按鍵說明，再不夠就整張紙收起來，只留輸入列與回饋 */
+#acmd.tight :is(.acmd-head,.acmd-keys){display:none}
+#acmd.tight .acmd-sug{padding-top:8px}
+#acmd.tiny .acmd-sug{display:none}
+
+/* 矮的螢幕（手機橫拿）：省掉按鍵說明那一行，整張紙停在上方的指南針與時間條下面 */
+@media (max-height:460px){
+  #acmd .acmd-keys{display:none}
+  #acmd .acmd-sug{padding-bottom:4px}
+  #acmd .acmd-head{padding-bottom:4px}
+}
+@media (max-width:560px){
+  #acmd .acmd-field input,#acmd .acmd-ghost{font-size:17px}
+  #acmd .acmd-row .n{font-size:16px}
+  #acmd .acmd-row .d{font-size:14px}
+}
+@media (prefers-reduced-motion:reduce){
+  #acmd .acmd-pane{transform:none;transition:opacity .15s,visibility 0s linear .15s}
+  #acmd .acmd-drop svg{animation:none}
+}
+
+/* ---------- 筆記本「管理員」分頁標題列的「打字指令」鈕（components/stations/Admin.tsx；觸控也靠它打開指令列） ---------- */
+.rx-adm-hd .rx-adm-cmd{margin-left:auto;display:inline-flex;align-items:center;gap:7px}
+.rx-adm-hd .rx-adm-cmd kbd{font:700 12px/1 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;padding:3px 7px 2px;border-radius:6px;color:#4a3226;
+  background:linear-gradient(#fff,#f6e8d1);border:1px solid #6b4934b3;box-shadow:0 2px 0 #c49c71}
