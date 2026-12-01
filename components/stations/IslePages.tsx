@@ -361,7 +361,7 @@ export function IsleBoard() {
 /* =====================================================================
    4. 博物館的展台（GUIS.isleMus，道具 vitrine；ui.md 10.9、quest.md 6.10.1）
    對著哪一座就只處理那一座（at）：左邊是這座台座現在的作品（聚光燈、銅牌三行、等級章、「收回背包」），右邊是背包裡可以放的作品。
-   點一件就放上去／點「收回背包」就收回：指令交給 A7（quest:mus:put:<格>:<作品 id>、quest:mus:take:<格>），A7 0.5 s 後收起介面，
+   點一件就放上去／點「收回背包」就收回：指令交給 A7b 博物館（museum:mus:put:<格>:<作品 id>、museum:mus:take:<格>），0.5 s 後收起介面，
    鏡頭退回時看見作品落在台座上（世界裡的回饋，不在介面裡演）。沒有 at（A7 還沒做好對準哪一座）時列出 9 格，點一格再挑。
    ===================================================================== */
 export type IsleMusData = { at?: number; slots: { i: number; p: Product | null; name?: string }[]; pick: Product[]; fpm?: number; wk?: { t?: string; sp?: string[] } };
@@ -373,7 +373,7 @@ const plaque = (g: Game, p: Product & { t?: number }) => {
   return [`${prodName(g, p)}捏捏${cut ? `・${cut.n}` : ''}`, `酥脆 ${pct(g.effCrisp(p))}`, t ? `${t.getFullYear()}.${t.getMonth() + 1}.${t.getDate()}` : '很久以前'];
 };
 export function IsleMus() {
-  const g = G(), d = isleData<IsleMusData>('quest:mus'), [ref, w] = useWidth<HTMLDivElement>(), [sel, setSel] = useState<number | null>(null);
+  const g = G(), d = isleData<IsleMusData>('museum:mus'), [ref, w] = useWidth<HTMLDivElement>(), [sel, setSel] = useState<number | null>(null);
   const slots = Array.isArray(d?.slots) ? d!.slots : [], pick = Array.isArray(d?.pick) ? d!.pick : [];
   const at = d?.at != null && slots[d.at] ? d.at : sel != null && slots[sel] ? sel : null, wk = new Set(d?.wk?.sp || []);
   if (!slots.length) return <div ref={ref} className="isle-mus"><p className="isle-empty">展台還在搭，過幾天再來。</p></div>;
@@ -397,7 +397,7 @@ export function IsleMus() {
         {s.p ? (
           <>
             <Exhibit p={s.p} lines={plaque(g, s.p)} />
-            <button type="button" className="btn sm ghost isle-mus-take" data-act="isle" data-k={`quest:mus:take:${at}`}>收回背包</button>
+            <button type="button" className="btn sm ghost isle-mus-take" data-act="isle" data-k={`museum:mus:take:${at}`}>收回背包</button>
           </>
         ) : <div className="rx-exhibit empty isle-mus-empty"><span className="rx-stand" /><span className="rx-plaque">空著</span></div>}
       </section>
@@ -408,7 +408,7 @@ export function IsleMus() {
             {pick.map((p) => {
               const sp = g.SP[p.sp], cut = p.cut ? g.CUTS[p.cut] : null; if (!sp) return null;
               return (
-                <button key={p.id} type="button" className="rx-tile" data-act="isle" data-k={`quest:mus:put:${at}:${p.id}`}>
+                <button key={p.id} type="button" className="rx-tile" data-act="isle" data-k={`museum:mus:put:${at}:${p.id}`}>
                   <SlimeArt kind="prod" color={sp.color} color2={sp.color2} cut={p.cut} size={52} />
                   <span className="rx-tile-body"><b>{prodName(g, p)}{cut && <small style={{ color: cut.col }}> {cut.n}</small>}</b><span>酥脆 {pct(g.effCrisp(p))} · 耐久 {Math.round(p.dur)}%</span><span>{p.deco.length ? `裝飾 ${p.deco.length}` : '無裝飾'}</span></span>
                   <GradeStamp p={p} />
@@ -429,13 +429,13 @@ export function IsleMus() {
    左右兩頁、每頁 3 筆（名字＝簽名的人的顏色、句子、日期「11.29」；居民的名字旁多一個小圓章）；打開時停在最新的那一頁。
    翻頁：左下「← 前一頁」、右下「後一頁 →」、中間「p.3/4」。窄於 560 px 一次一頁。
    替朋友簽名：A7 給 friends（你的世界裡、留言簿 10 m 內的朋友，最多 2 位）時，右頁最底下多一條「寫一句給朋友：」；點名字再點一句就送出
-   （quest:book:sign:<句子>:<朋友 id>）。8 句固定句子，不開放自由輸入。名字一律當文字放（朋友改名成 <b>x</b> 也照字面顯示）。
+   （museum:book:sign:<句子>:<朋友 id>）。8 句固定句子，不開放自由輸入。名字一律當文字放（朋友改名成 <b>x</b> 也照字面顯示）。
    ===================================================================== */
 export type IsleBookData = { list: { n: string; c?: string; w: number; d?: number; npc?: boolean | string }[]; lines: string[]; friends?: { id: string; n: string; c?: string; done?: boolean }[] };
 const BOOK_PER = 3; // 每頁幾筆（世界裡兩頁各寫 3 個最新的名字，介面裡同一個分頁法）
 const safeCol = (c?: string) => (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c) ? c : '#3d4863'); // 顏色只收 #rrggbb（存檔清過，這裡再擋一次）
 export function IsleBook() {
-  const d = isleData<IsleBookData>('quest:book'), [ref, w] = useWidth<HTMLDivElement>();
+  const d = isleData<IsleBookData>('museum:book'), [ref, w] = useWidth<HTMLDivElement>();
   const list = Array.isArray(d?.list) ? d!.list : [], lines = Array.isArray(d?.lines) ? d!.lines : [], one = w > 0 && w < NARROW, per = one ? 1 : 2;
   const pages: (typeof list)[] = []; for (let i = 0; i < Math.max(1, list.length); i += BOOK_PER) pages.push(list.slice(i, i + BOOK_PER));
   const spreads = Math.max(1, Math.ceil(pages.length / per)), [sp, setSp] = useState<number | null>(null), [fr, setFr] = useState<string | null>(null);
@@ -481,7 +481,7 @@ export function IsleBook() {
           </span>
           {pick && (pick.done
             ? <p className="isle-book-done">簽好了：寫在 {String(pick.n || '').slice(0, 12)} 的留言簿</p>
-            : <span className="isle-book-lines">{lines.slice(0, 8).map((t, i) => <button key={i} type="button" className="isle-slipbtn" data-act="isle" data-k={`quest:book:sign:${i}:${pick.id}`}>{t}</button>)}</span>)}
+            : <span className="isle-book-lines">{lines.slice(0, 8).map((t, i) => <button key={i} type="button" className="isle-slipbtn" data-act="isle" data-k={`museum:book:sign:${i}:${pick.id}`}>{t}</button>)}</span>)}
         </section>
       )}
     </div>

@@ -580,7 +580,7 @@
   function swapDone() {
     if (!RR) return; RR.swapped = true; const R = RIDE, s = RR.sub === 'up' ? ST.safeS : ST.safeG; R.safe = { x: s[0], z: s[1], y: s[2], yaw: P.yaw };
     countRide();
-    if (RR.sub === 'up') { S.sky.at = 'P'; S.sky.seen |= 1; if (!((S.sky.st || 0) >= 1)) { S.sky.st = Math.max(S.sky.st || 0, 1); try { isleRefresh(); } catch (e) { } } objSig = ''; }
+    if (RR.sub === 'up') { S.sky.at = 'P'; S.sky.seen |= 1; if (!((S.sky.st || 0) >= 1)) { const q = ISLE.mod.quest && ISLE.mod.quest.api; if (q && q.advance) q.advance(1, 'ride'); else { S.sky.st = Math.max(S.sky.st || 0, 1); try { isleRefresh(); } catch (e) { } } } objSig = ''; }
     save();
   }
   function countRide() { if (!RR || RR.counted) return; RR.counted = true; const rd = rideSave(); rd.n = Math.min(9999, (rd.n || 0) + 1); } // 一趟只算一次（換場時；萬一沒換場就到終點，finish 補算）
@@ -740,7 +740,7 @@
     countRide(); RR = null; ffShow(true); rideReset();
     isleTpTo(s[0], s[1], s[2], yaw); P.pitch = -.05; P.eye = 1.62; P.roll = 0; P.dip = P.dipV = 0; W.camAway = false;
     KEYS.clear(); R.hk.clear(); IN.hold = IN.holdE = false; if (W.r.shadowMap) W.r.shadowMap.needsUpdate = true;
-    if (sub === 'up') { ISLE.cur = 'P'; ISLE.at = 'P'; S.sky.at = 'P'; S.sky.seen |= 1; if (!((S.sky.st || 0) >= 1)) { S.sky.st = Math.max(S.sky.st || 0, 1); try { isleRefresh(); } catch (e) { } } }
+    if (sub === 'up') { ISLE.cur = 'P'; ISLE.at = 'P'; S.sky.at = 'P'; S.sky.seen |= 1; if (!((S.sky.st || 0) >= 1)) { const q = ISLE.mod.quest && ISLE.mod.quest.api; if (q && q.advance) q.advance(1, 'ride'); else { S.sky.st = Math.max(S.sky.st || 0, 1); try { isleRefresh(); } catch (e) { } } } }
     park(); objSig = ''; save();
     R.tq.splice(0).forEach((m, i) => setTimeout(() => toast(m), 500 + i * 600));
     if (typeof ridePend === 'function') ridePend();

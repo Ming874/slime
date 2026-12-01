@@ -96,6 +96,8 @@
     sg: {},           // 牌子（id → sprite）：牌坊副字要跟著橋換
     jobs: [],         // 還沒跑完的工作（enter 時一次建完）
     lodT: {}, lodN: 0, lodKick: 0, act: false, stSeen: -1, sec: 0, built: false,
+    // 主題輪廓跟著主線變（不用等重開機）：風暴台頭頂的灰雲（放晴就散開）、塔吊（開館就收起來）、西口的雲門（st ≥ 6）、地面看的剪影
+    grey: null, greyT: 0, crane: null, craneCol: null, craneT: 0, sDoor: -1, silSig: '', silBase: null,
     dipU: { value: new THREE.Vector4(0, -999, 0, 0) },
     // 雲海反光：朝下的面（島底、屋簷、棧橋底）抬亮多少；env 依日夜調
     bounceU: { value: .3 },
@@ -260,12 +262,24 @@
     const [[ax, az], [bx, bz]] = M().station.pier; return segD(x, z, ax, az, bx, bz) < d + 1 || Math.hypot(x - 13, z - 27.6) < d + 2;
   }
   // 蓬鬆的雲邊：沿外緣放一圈扁扁的雲團（牧場、風暴台、月光之巔山腳）
-  function rimPuffs(id, n, b, h = .5, sc = 1, cols = CLOUD_C) {
+  // doors：[{ c: [x, z], w }]，那裡留一個 w 寬的門（雲團跳過、旁邊的縮小到不伸進門裡；亂數照樣抽，其他雲團的位置不變）
+  function rimPuffs(id, n, b, h = .5, sc = 1, cols = CLOUD_C, doors) {
     const I = ST.I[id], rd = seeded(LOOK[id].seed * 17 + 1);
     for (let i = 0; i < n; i++) {
       const th = i / n * PI2 + rd() * .05, R = I.rb(th) * (1.0 + rd() * .03), x = I.cx + Math.cos(th) * I.ax * R, z = I.cz + Math.sin(th) * I.az * R, y = I.vis(x, z);
-      const s = (.9 + rd() * .7) * sc; b.p.push([ICO(PD()), cols[i % 3], M4(x, y - .2 + h * .3, z, 0, rd() * 3, 0, s * 1.4, s * .6, s * 1.2)]);
+      let s = (.9 + rd() * .7) * sc; const ry = rd() * 3;
+      if (doors) for (const d of doors) s = Math.min(s, (Math.hypot(x - d.c[0], z - d.c[1]) - d.w / 2) / 1.45); // 雲團最寬 1.4 s
+      if (s < .45) continue;
+      b.p.push([ICO(PD()), cols[i % 3], M4(x, y - .2 + h * .3, z, 0, ry, 0, s * 1.4, s * .6, s * 1.2)]);
     }
+  }
+  // 風暴台的雲（L1 雲網格）：外緣一圈灰白雲團（南入口一直留門；st ≥ 6 西口也留門，和 sky-boss.js 的軟雲牆一致）、4 個雲丘掩體
+  // 不登記碰撞（掩體的碰撞在 THEME.S）：西口開關時整塊重建（themeStep）
+  function sCloud(cb) {
+    const sw = M().storm, I = ST.I.S, rd = seeded(LOOK.S.seed * 13 + 5), west = isleStOpen() >= 6;
+    ST.sDoor = west ? 1 : 0;
+    rimPuffs('S', LOW ? 22 : 36, cb, 1.2, 1.15, STORM_C, west ? [sw.south, sw.west] : [sw.south]);
+    for (const [x, z] of sw.cover) { const y = I.vis(x, z); for (let k = 0; k < 3; k++) { const a = k * 2.1 + rd(); cb.p.push([ICO(PD()), STORM_C[k], M4(x + Math.cos(a) * .5 * (k ? 1 : 0), y + (k ? .7 : 1.2), z + Math.sin(a) * .5 * (k ? 1 : 0), 0, rd() * 3, 0, k ? 1.2 : 1.55, k ? .9 : 1.25, k ? 1.1 : 1.45)]); } }
   }
   // 雲朵灌木：3～4 顆扁扁的小雲團（白裡帶一點綠），底部埋進地面；碰撞＝矮矮的圓（跳得過）
   function bush(cb, x, y, z, s, rd, col = true) {
@@ -365,7 +379,7 @@
     }
     // 橫切面（側向 s、高度 dy）：雲邊、橋面、圓圓的底
     const prof = [[-hw - .25, -.25], [-hw - .05, WD.rimH + .02], [-hw + WD.rimW, WD.rimH - .02], [-hw + WD.rimW + .12, .02], [0, 0], [hw - WD.rimW - .12, .02], [hw - WD.rimW, WD.rimH - .02], [hw + .05, WD.rimH + .02], [hw + .25, -.25], [hw * .55, -.95], [0, -1.15], [-hw * .55, -.95]];
-    const np = prof.length, l0 = -1, l1 = o.L + 1, rows = Math.ceil((l1 - l0) / (LOW ? 1.1 : .7)) + 1, pos = [], col = [], idx = [];
+    const np = prof.length, l0 = -1, l1 = o.L + 1, rows = Math.ceil((l1 - l0) / (LOW ? 1.6 : .7)) + 1, pos = [], col = [], idx = []; // LOW 每 1.6 m 一圈（雲橋合成網格在 LOW 約 1.5 萬 → 1 萬三角形）
     for (let r = 0; r < rows; r++) {
       const l = l0 + (l1 - l0) * r / (rows - 1), [x, z] = o.pAtL(l), [x2, z2] = o.pAtL(l + .3), dx = x2 - x, dz = z2 - z, d = Math.hypot(dx, dz) || 1, nx = -dz / d, nz = dx / d, y = o.yAtL(l);
       const rf = sm(.2, WD.rimFade, l) * sm(.2, WD.rimFade, o.L - l);
@@ -379,9 +393,10 @@
     for (let r = 0; r < rows - 1; r++) for (let p = 0; p < np; p++) { const a = r * np + p, b = r * np + (p + 1) % np, c = a + np, d = b + np; idx.push(a, c, b, b, c, d); }
     const g = triGeo(pos, col, idx, true);
     // 兩側的雲團與底下的垂雲
-    for (let l = .6; l < o.L - .4; l += 1.7) {
+    const pk = LOW ? 1.2 : 1; // LOW：雲團隔 2.4 m、大一點
+    for (let l = .6; l < o.L - .4; l += LOW ? 2.4 : 1.7) {
       const [x, z] = o.pAtL(l), [x2, z2] = o.pAtL(l + .3), dx = x2 - x, dz = z2 - z, d = Math.hypot(dx, dz) || 1, nx = -dz / d, nz = dx / d, y = o.yAtL(l);
-      for (const sg of [-1, 1]) parts.push([new THREE.IcosahedronGeometry(1, PD()), CLOUD_C[(l | 0) % 3], M4(x + nx * sg * (hw + .1), y + .15, z + nz * sg * (hw + .1), 0, rd() * 3, 0, .75 + rd() * .3, .5, .75 + rd() * .3)]);
+      for (const sg of [-1, 1]) parts.push([new THREE.IcosahedronGeometry(1, PD()), CLOUD_C[(l | 0) % 3], M4(x + nx * sg * (hw + .1), y + .15, z + nz * sg * (hw + .1), 0, rd() * 3, 0, (.75 + rd() * .3) * pk, .5, (.75 + rd() * .3) * pk)]);
       if (rd() < .5) parts.push([new THREE.IcosahedronGeometry(1, PD()), CLOUD_C[2], M4(x, y - 1.2 - rd() * .4, z, 0, rd() * 3, 0, 1.1, .6, 1.1)]);
     }
     return cat([g, mergeParts(parts, true)]);
@@ -535,14 +550,27 @@
     const rc = new THREE.Color(SIL_C.tip).multiplyScalar(.92);
     for (const id of ['P', 'R', 'W', 'B', 'M']) { const I = ST.I[id], rd = seeded(LOOK[id].seed * 3 + 1); for (let i = 0; i < 5; i++) { const t = rd() * PI2, f = .4 + rd() * .4, [ex2, ez2] = I.edge(t), x = I.cx + (ex2 - I.cx) * f, z = I.cz + (ez2 - I.cz) * f, y = I.under(f, t) + .3, L = 3 + rd() * 5, w = .35; tri([x - w, y, z], [x + w, y, z], [x, y - L, z], rc); tri([x, y, z - w], [x, y, z + w], [x, y - L, z], rc); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); gs.push(g);
-    // 主題輪廓：風暴台頭頂的灰雲、月光之巔的塔吊、彩虹瀑布島的樹冠
-    const parts = [], st = M().storm, dm = M().deco.M, dw = M().deco.W;
-    for (let i = 0; i < 3; i++) parts.push([ICO(0), ['#99a3bb', '#8d97b0', '#a6afc5'][i], M4(st.c[0] + (i - 1) * 6, 178 + (i % 2) * 2, st.c[1] + (i % 2 ? 3 : -2), 0, i, 0, 8, 2.6, 7)]);
-    { const [cx, cz, , hh] = dm.crane, y = ST.I.M.vis(cx, cz); parts.push([BOX(), SIL_C.tip, M4(cx, y + hh / 2, cz, 0, 0, 0, .9, hh, .9)]); const [sx, sz] = dm.site, a = Math.atan2(sz - cz, sx - cx); parts.push([BOX(), SIL_C.tip, M4(cx + Math.cos(a) * 2, y + hh, cz + Math.sin(a) * 2, 0, -a, 0, 10, .6, .6)]); }
-    for (const [x, z, s] of dw.trees) { const y = ST.I.W.vis(x, z); parts.push([ICO(0), SIL_C.rim, M4(x, y + 3 * s, z, 0, 0, 0, 1.8 * s, 1.5 * s, 1.8 * s)]); }
-    gs.push(mergeParts(parts));
-    ST.sil = new THREE.Mesh(cat(gs), ST.silMat); ST.sil.name = 'isleSil'; ST.sil.frustumCulled = false;
+    ST.silBase = cat(gs); // 不會變的部分留著；主題輪廓（灰雲、塔吊、博物館）跟著主線變時只重做那一小塊再接起來（themeStep）
+    const tg = silTheme(); ST.sil = new THREE.Mesh(cat([ST.silBase, tg], true), ST.silMat); tg.dispose(); ST.sil.name = 'isleSil'; ST.sil.frustumCulled = false;
     isleObj(ST.sil, { layer: 'ground', shadow: false });
+  }
+  // 主線到哪：打贏過風暴王（灰雲散了）、開館（博物館模組在、st 8 或開館典禮進行中：塔吊收起來）、博物館蓋到哪（museum.api.stage：0～4）
+  const skyClear = () => !!(S.sky && S.sky.boss && S.sky.boss.done);
+  const musApi = () => ISLE.mod.museum && ISLE.mod.museum.api;
+  function craneGone() { const m = musApi(); if (!m || !S.sky) return false; if (S.sky.st >= 8 || S.sky.fest >= 3) return true; try { return !!(m.cutting && m.cutting()); } catch (e) { return false; } }
+  function musStage() { const m = musApi(); try { return m && m.stage ? +m.stage() || 0 : 0; } catch (e) { return 0; } }
+  const silSigNow = () => (skyClear() ? 'c' : '-') + (craneGone() ? 'o' : '-') + musStage();
+  // 剪影的主題輪廓：風暴台頭頂的灰雲、月光之巔的塔吊與博物館（照 museum.api.stage：1 地基、2 圓牆、3 以上穹頂）、彩虹瀑布島的樹冠
+  function silTheme() {
+    const parts = [], st = M().storm, dm = M().deco.M, dw = M().deco.W, stage = musStage();
+    ST.silSig = silSigNow();
+    if (!skyClear()) for (let i = 0; i < 3; i++) parts.push([ICO(0), ['#99a3bb', '#8d97b0', '#a6afc5'][i], M4(st.c[0] + (i - 1) * 6, 178 + (i % 2) * 2, st.c[1] + (i % 2 ? 3 : -2), 0, i, 0, 8, 2.6, 7)]);
+    if (!craneGone()) { const [cx, cz, , hh] = dm.crane, y = ST.I.M.vis(cx, cz); parts.push([BOX(), SIL_C.tip, M4(cx, y + hh / 2, cz, 0, 0, 0, .9, hh, .9)]); const [sx, sz] = dm.site, a = Math.atan2(sz - cz, sx - cx); parts.push([BOX(), SIL_C.tip, M4(cx + Math.cos(a) * 2, y + hh, cz + Math.sin(a) * 2, 0, -a, 0, 10, .6, .6)]); }
+    if (stage >= 1) { const [mx, mz, mr] = dm.site, y = ST.I.M.vis(mx, mz) - .2; // 博物館（sky-museum.js：圓牆半徑 8、高 6 m、穹頂半徑 8）
+      parts.push([CYL(14), SIL_C.rim, M4(mx, y + (stage >= 2 ? 3.2 : .4), mz, 0, 0, 0, mr + .3, stage >= 2 ? 6.4 : .8, mr + .3)]);
+      if (stage >= 3) parts.push([geo('hemi', () => new THREE.SphereGeometry(1, 14, 4, 0, PI2, 0, Math.PI / 2)), SIL_C.top, M4(mx, y + 6.3, mz, 0, 0, 0, mr + .2, mr + .2, mr + .2)]); }
+    for (const [x, z, s] of dw.trees) { const y = ST.I.W.vis(x, z); parts.push([ICO(0), SIL_C.rim, M4(x, y + 3 * s, z, 0, 0, 0, 1.8 * s, 1.5 * s, 1.8 * s)]); }
+    return mergeParts(parts);
   }
 
   /* ---------- 工作：L1（每座島一個網格：外形＋側面＋根與藤＋主題輪廓；雲另一個）、橋、瀑布與水霧、碎石、L2 ---------- */
@@ -555,7 +583,7 @@
       yield;
       hangParts(id, b, gb); if (id === 'P') hangParts('n', b, gb); yield* fl(b, 1);
       if (id === 'R') rimPuffs('R', LOW ? 26 : 36, cb, .5, 1.1);
-      if (id === 'S') rimPuffs('S', LOW ? 22 : 36, cb, 1.2, 1.15, STORM_C);
+      if (id === 'S') sCloud(cb);
       if (id === 'M') rimPuffs('M', LOW ? 10 : 18, cb, .2, .8);
       yield* fl(cb, 1);
       if (THEME[id]) yield* THEME[id](ST.I[id], b, cb, gb, rd);
@@ -602,34 +630,38 @@
     },
     *S(I, b, cb, gb, rd) { // 風暴台：4 個雲丘掩體、風暴鈴、頭頂一團灰雲
       const st = M().storm, v = (x, z) => I.vis(x, z);
-      for (const [x, z] of st.cover) { const y = v(x, z); for (let k = 0; k < 3; k++) { const a = k * 2.1 + rd(); cb.p.push([ICO(PD()), STORM_C[k], M4(x + Math.cos(a) * .5 * (k ? 1 : 0), y + (k ? .7 : 1.2), z + Math.sin(a) * .5 * (k ? 1 : 0), 0, rd() * 3, 0, k ? 1.2 : 1.55, k ? .9 : 1.25, k ? 1.1 : 1.45)]); } isleCol(x, z, st.coverR, y - .3, y + st.coverH); }
+      for (const [x, z] of st.cover) { const y = v(x, z); isleCol(x, z, st.coverR, y - .3, y + st.coverH); } // 掩體的雲團在 sCloud（L1 雲網格）
       { const [x, z] = st.bell, y = v(x, z); b.p.push([CYL(6), WOOD[2], M4(x, y + 1.3, z, 0, 0, 0, .09, 2.6, .09)], [BOX(), WOOD[1], M4(x, y + 2.55, z, 0, 0, 0, .9, .1, .12)], [CYL(10), '#a9b3c9', M4(x + .3, y + 2.2, z, 0, 0, 0, .2, .4, .2)], [SPH(), '#a9b3c9', M4(x + .3, y + 2.42, z, 0, 0, 0, .2, .12, .2)], [CONE(4), '#64748b', M4(x, y + 2.85, z, 0, Math.PI / 4, 0, .8, .45, .3)]); isleCol(x, z, .2, y - .3, y + 2.6); } // 風暴鈴
-      for (let i = 0; i < (LOW ? 6 : 11); i++) { const a = rd() * PI2, r = rd() * 9, sc = 3.2 + rd() * 3.5; cb.p.push([ICO(PD()), ['#9aa3b8', '#8a93a9', '#b3bbcd'][i % 3], M4(st.c[0] + Math.cos(a) * r, 177 + rd() * 4, st.c[1] + Math.sin(a) * r, 0, rd() * 3, 0, sc * 1.4, sc * .5, sc * 1.2)]); } // 頭頂的灰雲（風暴台的招牌輪廓；在風暴王的空域上方）
+      // 頭頂的灰雲（風暴台的招牌輪廓；在風暴王的空域上方）：自己一個網格（原點在雲的中心），打贏風暴王那一刻在 themeStep 散開、拿掉（boss.md 5.15.1）
+      if (!skyClear()) { const gp = []; for (let i = 0; i < (LOW ? 6 : 11); i++) { const a = rd() * PI2, r = rd() * 9, sc = 3.2 + rd() * 3.5; gp.push([ICO(PD()), ['#9aa3b8', '#8a93a9', '#b3bbcd'][i % 3], M4(Math.cos(a) * r, rd() * 4 - 2, Math.sin(a) * r, 0, rd() * 3, 0, sc * 1.4, sc * .5, sc * 1.2)]); }
+        const g = new THREE.Mesh(mergeParts(gp, true), ST.cloudMat); g.position.set(st.c[0], 179, st.c[1]); g.name = 'isleGreyCloud'; isleObj(g, { layer: 'sky', shadow: !LOW }); ST.grey = g; }
       yield* fl(cb, 1); yield* fl(b, 1);
     },
     *M(I, b, cb, gb, rd) { // 月光之巔：博物館工地（地基、圓牆、鷹架、穹頂骨架、塔吊）、舊工棚、材料架、月光草地、風柱落點的雲花
       const dm = M().deco.M, v = (x, z) => I.vis(x, z), [mx, mz, mr] = dm.site, mon = (a, r) => [mx + Math.sin(a) * r, mz - Math.cos(a) * r]; // 方位角（0＝北）→ 世界座標
-      b.g.push(discGeo(v, mx, mz, mr + .5, LOW ? 16 : 24, '#e7e4ee', '#d4d0de', .05));
-      const HH = [6, 6, 5.2, 4.1, 3, 2.2, 1.4, 2.6, 4.4, 6, 6, 6, 5, 3.6, 2.4, 1.2, 0, 0, 3.8, 6], seg = PI2 * mr / 20; // 20 段圓牆：有的砌到 6 m、有的才一半；入口（306°）那兩段還沒砌
+      const own = !!ISLE.mod.museum; // 博物館模組（sky-museum.js）在：地基、圓牆、門柱、鷹架、穹頂骨架由它依步數長出來（看見才演），這裡不建固定的工地
+      if (!own) b.g.push(discGeo(v, mx, mz, mr + .5, LOW ? 16 : 24, '#e7e4ee', '#d4d0de', .05));
+      const HH = own ? [] : [6, 6, 5.2, 4.1, 3, 2.2, 1.4, 2.6, 4.4, 6, 6, 6, 5, 3.6, 2.4, 1.2, 0, 0, 3.8, 6], seg = PI2 * mr / 20; // 20 段圓牆：有的砌到 6 m、有的才一半；入口（306°）那兩段還沒砌
       for (let i = 0; i < 20; i++) { const a = (i + .5) / 20 * PI2, h = HH[i]; if (!h) continue; const [x, z] = mon(a, mr), y = v(x, z) - .1;
         b.p.push([BOX(), i % 2 ? '#ece7f3' : '#e2dcec', M4(x, y + h / 2, z, 0, -a, 0, seg + .06, h, .42)]); if (h < 5.5) b.p.push([BOX(), '#d9cfbf', M4(x, y + h + .12, z, 0, -a + .1, 0, seg * .4, .24, .38)]); // 還沒砌完的那幾段上面堆著幾塊石磚
         for (const o of [-.33, 0, .33]) { const [cx2, cz2] = [x + Math.cos(a) * seg * o, z + Math.sin(a) * seg * o]; isleCol(cx2, cz2, .45, y - .3, y + h); } }
-      for (const az of [288, 324]) { const [x, z] = mon(az * Math.PI / 180, mr), y = v(x, z); b.p.push([BOX(), '#f3eff8', M4(x, y + 3.3, z, 0, -az * Math.PI / 180, 0, .7, 6.6, .7)]); isleCol(x, z, .5, y - .3, y + 6.6); } // 入口兩根門柱
+      for (const az of own ? [] : [288, 324]) { const [x, z] = mon(az * Math.PI / 180, mr), y = v(x, z); b.p.push([BOX(), '#f3eff8', M4(x, y + 3.3, z, 0, -az * Math.PI / 180, 0, .7, 6.6, .7)]); isleCol(x, z, .5, y - .3, y + 6.6); } // 入口兩根門柱
       yield* fl(b, 1);
-      { const ring = [], R2 = mr + 1.1; for (let az = 0; az <= 240; az += 30) { if (Math.abs(az - 30) < 12) continue; const [x, z] = mon(az * Math.PI / 180, R2); ring.push([x, z, v(x, z)]); } // 鷹架：外圍一圈柱子、兩層橫桿、上層鋪木板（避開塔吊那一側）
+      { const ring = [], R2 = mr + 1.1; for (let az = 0; az <= (own ? -1 : 240); az += 30) { if (Math.abs(az - 30) < 12) continue; const [x, z] = mon(az * Math.PI / 180, R2); ring.push([x, z, v(x, z)]); } // 鷹架：外圍一圈柱子、兩層橫桿、上層鋪木板（避開塔吊那一側）
         ring.forEach(([x, z, y], k) => { b.p.push([CYL(4), '#c9b8a0', M4(x, y + 3.4, z, 0, 0, 0, .07, 6.8, .07)]); isleCol(x, z, .14, y - .3, y + 6.8); const n = ring[k + 1]; if (!n) return; const [x2, z2] = n;
           for (const hh of [2.4, 4.8]) b.p.push([SEG(4), '#b7a68d', segM(x, y + hh, z, x2, y + hh, z2, .05)]); b.p.push([SEG(4), '#b7a68d', segM(x, y + .3, z, x2, y + 4.7, z2, .04)]);
           const a = Math.atan2(z2 - z, x2 - x), L = Math.hypot(x2 - x, z2 - z); b.p.push([BOX(), WOOD[0], M4((x + x2) / 2, y + 4.86, (z + z2) / 2, 0, -a, 0, L, .06, .45)]); });
       }
       yield* fl(b, 1);
-      { const y = M().isles.M.y + 6; for (const [ry, arc] of [[0, Math.PI], [Math.PI / 2, Math.PI], [Math.PI / 4, Math.PI / 2], [-Math.PI / 4, Math.PI * .7]]) b.p.push([new THREE.TorusGeometry(mr, .13, 4, LOW ? 8 : 14, arc), '#d7dde8', M4(mx, y, mz, 0, ry, 0)]); b.p.push([new THREE.TorusGeometry(1.0, .14, 4, 10), '#c3cad8', M4(mx, y + mr - .05, mz, Math.PI / 2, 0, 0)]); } // 穹頂骨架（兩根整條、兩根半條）
-      { const [cx, cz, jl, hh] = dm.crane, y = v(cx, cz), a = Math.atan2(mz - cz, mx - cx), dx = Math.cos(a), dz = Math.sin(a), top = y + hh; // 塔吊：黃色塔身（每 2 m 一圈深色帶）、往工地伸的吊臂、配重臂、塔頂、拉索、吊鉤吊著一塊石磚
-        b.p.push([BOX(), '#f2c14e', M4(cx, y + hh / 2, cz, 0, 0, 0, .8, hh, .8)]); for (let h = 2; h < hh; h += 2) b.p.push([BOX(), '#d9a83a', M4(cx, y + h, cz, 0, 0, 0, .86, .14, .86)]);
-        b.p.push([BOX(), '#f2c14e', M4(cx + dx * jl / 2, top, cz + dz * jl / 2, 0, -a, 0, jl + .8, .5, .5)], [BOX(), '#f2c14e', M4(cx - dx * 2.2, top, cz - dz * 2.2, 0, -a, 0, 4.4, .45, .45)], [BOX(), '#9aa3b2', M4(cx - dx * 4, top - .55, cz - dz * 4, 0, -a, 0, 1.1, 1.0, 1.0)]);
-        b.p.push([BOX(), '#f8fafc', M4(cx + dx * .9, top - .8, cz + dz * .9, 0, -a, 0, 1.0, .9, .9)], [CONE(4), '#f2c14e', M4(cx, top + 1.3, cz, 0, Math.PI / 4, 0, .6, 2.3, .6)]);
-        b.p.push([SEG(3), '#475569', segM(cx, top + 2.3, cz, cx + dx * jl, top + .2, cz + dz * jl, .03)], [SEG(3), '#475569', segM(cx, top + 2.3, cz, cx - dx * 4.3, top + .2, cz - dz * 4.3, .03)]);
-        const hx = cx + dx * (jl - .6), hz = cz + dz * (jl - .6); b.p.push([BOX(), '#334155', M4(hx, top - .35, hz, 0, -a, 0, .5, .2, .4)], [SEG(3), '#334155', segM(hx, top - .4, hz, hx, top - 2.4, hz, .025)], [new THREE.TorusGeometry(.15, .04, 4, 8, Math.PI * 1.4), '#334155', M4(hx, top - 2.55, hz)], [BOX(), '#d9cfbf', M4(hx, top - 2.95, hz, 0, -a, 0, .9, .45, .45)]);
-        isleCol(cx, cz, .6, y - .3, top + 2); }
+      if (!own) { const y = M().isles.M.y + 6; for (const [ry, arc] of [[0, Math.PI], [Math.PI / 2, Math.PI], [Math.PI / 4, Math.PI / 2], [-Math.PI / 4, Math.PI * .7]]) b.p.push([new THREE.TorusGeometry(mr, .13, 4, LOW ? 8 : 14, arc), '#d7dde8', M4(mx, y, mz, 0, ry, 0)]); b.p.push([new THREE.TorusGeometry(1.0, .14, 4, 10), '#c3cad8', M4(mx, y + mr - .05, mz, Math.PI / 2, 0, 0)]); } // 穹頂骨架（兩根整條、兩根半條）
+      if (!craneGone()) { const kb = own ? bag() : b, [cx, cz, jl, hh] = dm.crane, y = v(cx, cz), a = Math.atan2(mz - cz, mx - cx), dx = Math.cos(a), dz = Math.sin(a), top = y + hh; // 開館之後（博物館模組在、st ≥ 8）塔吊拆了，不建也不擋；博物館模組在時塔吊自己一個網格（原點在塔腳），開館典禮那一刻在 themeStep 收起來、拿掉碰撞；塔吊：黃色塔身（每 2 m 一圈深色帶）、往工地伸的吊臂、配重臂、塔頂、拉索、吊鉤吊著一塊石磚
+        kb.p.push([BOX(), '#f2c14e', M4(cx, y + hh / 2, cz, 0, 0, 0, .8, hh, .8)]); for (let h = 2; h < hh; h += 2) kb.p.push([BOX(), '#d9a83a', M4(cx, y + h, cz, 0, 0, 0, .86, .14, .86)]);
+        kb.p.push([BOX(), '#f2c14e', M4(cx + dx * jl / 2, top, cz + dz * jl / 2, 0, -a, 0, jl + .8, .5, .5)], [BOX(), '#f2c14e', M4(cx - dx * 2.2, top, cz - dz * 2.2, 0, -a, 0, 4.4, .45, .45)], [BOX(), '#9aa3b2', M4(cx - dx * 4, top - .55, cz - dz * 4, 0, -a, 0, 1.1, 1.0, 1.0)]);
+        kb.p.push([BOX(), '#f8fafc', M4(cx + dx * .9, top - .8, cz + dz * .9, 0, -a, 0, 1.0, .9, .9)], [CONE(4), '#f2c14e', M4(cx, top + 1.3, cz, 0, Math.PI / 4, 0, .6, 2.3, .6)]);
+        kb.p.push([SEG(3), '#475569', segM(cx, top + 2.3, cz, cx + dx * jl, top + .2, cz + dz * jl, .03)], [SEG(3), '#475569', segM(cx, top + 2.3, cz, cx - dx * 4.3, top + .2, cz - dz * 4.3, .03)]);
+        const hx = cx + dx * (jl - .6), hz = cz + dz * (jl - .6); kb.p.push([BOX(), '#334155', M4(hx, top - .35, hz, 0, -a, 0, .5, .2, .4)], [SEG(3), '#334155', segM(hx, top - .4, hz, hx, top - 2.4, hz, .025)], [new THREE.TorusGeometry(.15, .04, 4, 8, Math.PI * 1.4), '#334155', M4(hx, top - 2.55, hz)], [BOX(), '#d9cfbf', M4(hx, top - 2.95, hz, 0, -a, 0, .9, .45, .45)]);
+        const col = isleCol(cx, cz, .6, y - .3, top + 2);
+        if (own) { const g = cat(done(kb)); g.translate(-cx, -y, -cz); const k = new THREE.Mesh(g, ST.mat); k.position.set(cx, y, cz); k.userData.y0 = y; k.userData.h = hh + 3.5; k.name = 'isleCrane'; isleObj(k, { layer: 'sky', shadow: true }); ST.crane = k; ST.craneCol = col; } }
       yield* fl(b, 1);
       { const [x, z, az] = dm.shed, a = az * Math.PI / 180, ux = Math.sin(a), uz = -Math.cos(a), vx = Math.sin(a - Math.PI / 2), vz = -Math.cos(a - Math.PI / 2), ry = Math.atan2(-uz, ux), y = v(x, z); // 舊工棚：沿 126°／306° 長 6 m、開口朝 36°、屋簷 2.4 m、補丁帆布頂
         const P2 = (u, w) => [x + ux * u + vx * w, z + uz * u + vz * w];
@@ -975,8 +1007,42 @@
       signs(id, grp); l2Done(id, grp); yield;
     }
   }
-  function queue(name, gen, pri) { const g = gen(); ST.jobs.push(g); isleJob(name, g, pri); }
-  function drain() { for (const g of ST.jobs) { try { let r; do { r = g.next(); } while (!r.done); } catch (e) { isleErr(e, 'world.drain'); } } ST.jobs.length = 0; }
+  // ST.jobs＝還沒跑完的工作（跑完、出錯都會自己拿掉：api.jobsLeft 數的就是它）；核心的工作佇列和 drain 跑的是同一個產生器
+  function queue(name, gen, pri) {
+    const g = (function* () { try { yield* gen(); } finally { const i = ST.jobs.indexOf(g); if (i >= 0) ST.jobs.splice(i, 1); } })();
+    ST.jobs.push(g); isleJob(name, g, pri);
+  }
+  function drain() { for (const g of ST.jobs.slice()) { try { let r; do { r = g.next(); } while (!r.done); } catch (e) { isleErr(e, 'world.drain'); } } ST.jobs.length = 0; }
+
+  /* ---------- 主題輪廓跟著主線變：放晴（灰雲）、開館（塔吊）、西口的雲門、地面看的剪影 ---------- */
+  function colDel(c) { if (!c) return; for (const a of W.cols.values()) { const i = a.indexOf(c); if (i >= 0) a.splice(i, 1); } }
+  function gone(m) { if (!m) return; if (m.parent) m.parent.remove(m); m.geometry.dispose(); if (W.r && W.r.shadowMap) W.r.shadowMap.needsUpdate = true; }
+  function themeStep(dt) { // 每格（地面也跑）：只有演出中才做事
+    // 灰雲：打贏風暴王那一刻（放晴演出）開始散開：4 s 攤平、往外擴、往上飄，然後拿掉；不在空島上（看不到）就直接拿掉
+    if (ST.grey && !ST.greyT && skyClear()) ST.greyT = 1e-4;
+    if (ST.grey && ST.greyT) {
+      const g = ST.grey; ST.greyT += dt; const k = sm(0, 4, ST.greyT);
+      g.scale.set(1 + .8 * k, Math.max(.02, 1 - k), 1 + .8 * k); g.position.y = 179 + 3 * k;
+      if (k >= 1 || !ISLE.on) { gone(g); ST.grey = null; }
+    }
+    // 塔吊：開館典禮一開始（或 st 8）就收：先轉 90°（吊臂離開穹頂上方），再整座降進地裡（5 s）；碰撞當場拿掉
+    if (ST.crane && !ST.craneT && craneGone()) { ST.craneT = 1e-4; colDel(ST.craneCol); ST.craneCol = null; }
+    if (ST.crane && ST.craneT) {
+      const c = ST.crane, u = c.userData; ST.craneT += dt; const t = ST.craneT, k = sm(1.2, 5, t);
+      c.rotation.y = sm(0, 1.5, t) * Math.PI / 2; c.position.y = u.y0 - k * u.h;
+      if (k >= 1 || !ISLE.on) { gone(c); ST.crane = null; }
+    }
+  }
+  function themeSec() { // 每秒：西口的雲門、剪影的主題輪廓變了才排一個小工作重建
+    if (ST.l1c.S && !ST.sJob && ST.sDoor !== (isleStOpen() >= 6 ? 1 : 0)) {
+      ST.sJob = true;
+      queue('world:sDoor', function* () { try { const cb = bag(true); sCloud(cb); const g = cat(done(cb)), m = ST.l1c.S; m.geometry.dispose(); m.geometry = g; if (W.r && W.r.shadowMap) W.r.shadowMap.needsUpdate = true; } finally { ST.sJob = false; } }, 3);
+    }
+    if (ST.sil && ST.silBase && !ST.silJob && ST.silSig !== silSigNow()) {
+      ST.silJob = true;
+      queue('world:sil', function* () { try { const tg = silTheme(), g = cat([ST.silBase, tg], true); tg.dispose(); ST.sil.geometry.dispose(); ST.sil.geometry = g; } finally { ST.silJob = false; } }, 6);
+    }
+  }
 
   /* ---------- 精細度（計畫書 2.7） ---------- */
   function boxDist(id, x, y, z) { const I = ST.I[id]; if (!I) return 1e9; const [x0, z0, x1, z1] = I.box, dx = Math.max(x0 - x, 0, x - x1), dz = Math.max(z0 - z, 0, z - z1), dy = Math.max(I.tip - y, 0, y - (I.y + 6)); return Math.hypot(dx, dy, dz); }
@@ -1017,7 +1083,8 @@
     // 清掉開關間隔、讓 step 在 ISLE.on 之後的前 3 格強制判斷（人放好之後那一格就對了，雲散開時 L2 已經在）
     enter() { drain(); stepRebuild(); ST.lodT = {}; ST.lodKick = 3; },
     step(dt) {
-      if ((ST.sec += dt) >= 1) { ST.sec = 0; if (stKey() !== ST.stSeen) stepRebuild(); }
+      if ((ST.sec += dt) >= 1) { ST.sec = 0; if (stKey() !== ST.stSeen) stepRebuild(); themeSec(); }
+      themeStep(dt);
       const act = ISLE.on || ISLE_BAND > 0, was = ST.act; ST.act = act;
       if (!act) { if (was) { for (const id in ST.l2) ST.l2[id].visible = false; ST.dipU.value.w = 0; } return; } // 離開時藏一次就好（不要每格配置）
       if (!was) lodStep(true); // 上升帶剛開始（熱氣球升到 y 60）：L1 這一格就畫了，L2 也要同一格到
@@ -1062,13 +1129,14 @@
     },
     api: {
       stepRebuild,
-      bridgeGrow: () => false, // 這一版不做長橋演出（任務線之後再接）
+      bridgeGrow: () => false, // 長出來的橋段由任務模組自己畫（走路面＋雲團；整座接通後等 world:bridge… 的工作跑完才收起來），這裡不畫第二份
+      theme: () => ({ grey: !!ST.grey, crane: !!ST.crane, sDoor: ST.sDoor, sil: ST.silSig, jobs: ST.jobs.length }), // 主題輪廓的狀態（測試用）
       mouth: id => { const s = M().spots[id]; if (s && s.gate) return { x: s.gate[0], z: s.gate[1], y: s.gate[2] }; return isleSafe(id); },
       isolate: id => { const g = ST.l2[id]; let calls = 0, tris = 0; if (g) g.traverse(o => { if (o.isMesh || o.isSprite) { calls++; tris += o.isSprite ? 2 : (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); } }); return { calls, tris: Math.round(tris) }; },
       lodOf: id => ISLE.lod[id] || 1,
       shape: id => ST.I[id] || null,
       bridge: k => { const o = ST.br[k]; return o ? { L: o.L, open: o.open, y: o.yAtL, p: o.pAtL } : null; },
-      jobsLeft: () => ST.jobs.length,
+      jobsLeft: () => ST.jobs.length, // 還沒跑完的工作數（跑完會減少；橋網格的工作名稱是 world:bridges／world:bridgeUpd）
     },
   });
 })();

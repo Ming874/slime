@@ -79,7 +79,7 @@ function Idle() {
       <section className="rx-mk-sec">
         <h4>投入凝膠 <small>每次 2 份</small></h4>
         <div className="rx-gelrow">
-          {g.unlockedSpecies().map((s) => {
+          {(g.craftSpecies?.() ?? g.unlockedSpecies()).map((s) => {
             const n = S.gel[s.id] || 0;
             const q = x.QUIRK[s.id];
             return (

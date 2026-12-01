@@ -22,7 +22,7 @@ export default function Bench() {
   return (
     <div className="rx-bench">
       <div className="rx-jars">
-        {g.unlockedSpecies().map((s) => {
+        {(g.craftSpecies?.() ?? g.unlockedSpecies()).map((s) => {
           const n = S.gel[s.id] || 0;
           return (
             <button key={s.id} type="button" className={`rx-jar${sel === s.id ? ' on' : ''}${n < 2 ? ' low' : ''}`} data-act="pickSp" data-id={s.id}>

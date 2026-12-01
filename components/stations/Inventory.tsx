@@ -157,7 +157,7 @@ function Today() {
         <span>網站賣出 {td.web} 件{td.inc > 0 ? `，+${g.fmt(td.inc)}` : ''}{out > 0 ? `　出貨箱裡還有 ${out} 個包裹` : ''}</span>
       </p>
       {rows.length ? (
-        <ul>{rows.map((r) => <li key={r.t + r.k}><em>{hm(r.t)}</em><i className={`k-${r.k.replace(/Away|Left|Late/, '')}`} aria-hidden="true" /><span>{r.m}</span></li>)}</ul>
+        <ul>{rows.map((r, i) => <li key={`${r.t}${r.k}${i}`}><em>{hm(r.t)}</em><i className={`k-${r.k.replace(/Away|Left|Late/, '')}`} aria-hidden="true" /><span>{r.m}</span></li>)}</ul>
       ) : <p className="rx-today-none">今天還很安靜。把捏捏擺上網站貨架，賣出去的會記在這裡。</p>}
     </div>
   );

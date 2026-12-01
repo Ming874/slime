@@ -141,7 +141,7 @@ const AVATARS = [
 const avatarOf = id => AVATARS.find(a => a.id === id) || AVATARS[0];
 const NPC_IDS = ['yun', 'chen', 'zhe', 'mei', 'jie', 'lin', 'yu', 'leo', 'kai', 'wang', 'zhang', 'anna'];
 // 宅配（氣球木箱）的機器與四間店：sanitize 在存檔區就要用，所以放在這裡（OWN、SHOPS 在後面才宣告，讀檔時還在暫時死區）
-const SHIP_KEYS = ['slicer', 'coater', 'dryer', 'decor', 'live', 'bow'], SHOP_IDS = ['mach', 'mall', 'gear', 'arms'];
+const SHIP_KEYS = ['slicer', 'coater', 'dryer', 'decor', 'live'], SHOP_IDS = ['mach', 'mall', 'gear', 'arms']; // 弓（第 5 堂）付錢當場拿到、不走木箱：舊存檔 S.ship 裡的 'bow' 讀檔時被濾掉（S.own.bow 照留）
 // 收進手帳的紙：sanitize 在讀檔時就執行，比 PAPERS 早（還在暫時死區，用到會丟例外、被 load() 當成壞檔而開新遊戲），所以只能用這裡的字串白名單
 const PAPER_IDS = /^(granny|gift|pc_(coast|volcano|snow|sky)|sk_(forest|coast|volcano|snow|city|sky)|note[0-2]|hole|bottle|info_(tree|light|ice)|arms|live|gn[1-8]|moon|branch|dream|mural_(sea|lava|ice|moon)|fest|isle_[a-z0-9_]{1,16}|storm_hint|storm|range_note|sky_[a-z]{1,10})$/, PAPER_MAX = 64, ROAD_IDS = ['coast', 'volcano', 'snow'];
 // 奶奶的筆記（gn1～gn8，6.1）：手帳裡那張紙 → 算進哪一個小秘密（前綴＝手帳上標的地方：home 工坊、cave 山洞）；讀檔時找到過的就補進手帳（同樹洞的紙條）
@@ -837,6 +837,7 @@ function decoGeo(k) {
     case 'halo': { const g = new THREE.TorusGeometry(.26, .03, 10, 48); g.rotateX(Math.PI / 2); return g; }
     case 'moss': { const g = new THREE.IcosahedronGeometry(.2, 1); g.scale(1, .55, 1); return g; } // 一小團軟軟的苔蘚
   }
+  { const g = isleDecoGeo(k); if (g) return g; } // 第 5 堂空島：虹片、雲朵零件包的形狀（sky.js → sky-slimes.js）
   return new THREE.SphereGeometry(.2);
 }
 function decoMat(k) {
@@ -5021,7 +5022,7 @@ function objective() {
   if (!inCity() && DREAM.wait && W.musLabel) { const mp = W.musLabel.getWorldPosition(hv1); return { t: '回展示場看看', d: '展示場的招牌換成「夢想捏捏博物館」了，回去看看。', x: mp.x, z: mp.z, c: '#fbbf24', n: '夢想捏捏博物館', quiet: 1, here: '抬頭看看招牌。' }; }
   { const so = isleObjective(true); if (so) return so; } // 第 5 堂空島：人在島上時的目標（sky-quest.js）
   const co = coatObjective(); if (co && ownAny()) return co;
-  const gel = unlockedSpecies().some(s => (S.gel[s.id] || 0) >= 2);
+  const gel = isleCraftSpecies().some(s => (S.gel[s.id] || 0) >= 2); // 空島凝膠也算（sky.js）
   if (inCity()) {
     if (!ownAny()) return { t: '購買第一台機器', d: S.money >= OWN.slicer.cost ? '到路北側的「機械行」購買切片機。' : `切片機要 ${fmt(OWN.slicer.cost)}（目前 ${fmt(S.money)}），錢不夠就先回去多賺一點。`, x: CITY.x - 18, z: CITY.z - 15.6, c: '#22d3ee', n: '機械行', quiet: 1, here: '走進機械行，拿起切片機，到櫃台結帳。' };
     return { t: '逛逛大城市', d: '商店在路的北側，走進去就能拿起來看；廣場旁有咖啡館（老闆每天有小訂單）、週末市集與公告欄。買完後到醫院門口的招呼站搭計程車回月光谷。', x: CITY.x + TAXI.cStand[0], z: CITY.z - 7.6, c: '#facc15', n: '計程車招呼站', here: '對準計程車' + (TOUCH ? '點擊' : '按 E') + '，回到月光谷。' };
@@ -5036,7 +5037,7 @@ function objective() {
   if (k) { const ob = { t: QUEST[k].title, d: questReady(k) ? (qt ? (qt.d || '') : QUEST[k].hint) : `先用${ZONES.find(z => z.id === QUEST[k].from).name}的史萊姆做出 ${QUEST[k].need} 個捏捏（${madeIn(QUEST[k].from)}/${QUEST[k].need}）。`, x: qt && qt.x, z: qt && qt.z, c: '#c4b5fd', n: qt && qt.n, here: qt && qt.h }; if (questReady(k)) ob.extra = questExtra(k); return ob; }
   if (!S.branch && hasPaper('branch') && branchReady()) return { t: '選一條事業', d: '到工作電腦的「事業」分頁，選開工廠、跟大公司合作或開小店（選了就不能改）。', x: BASE.pc[0], z: BASE.pc[1], c: '#93c5fd', n: '工作電腦', here: '對準工作電腦' + (TOUCH ? '點擊' : '按 E') + '，打開「事業」分頁。' };
   { const so = isleObjective(false); if (so) return so; } // 空島主線的下一步
-  return { t: '開設夢想捏捏博物館', d: '累積粉絲與營收，到工作電腦的圖鑑頁完成夢想。' };
+  return { t: '開設夢想捏捏博物館', d: ISLE_LIVE ? '奶奶說，博物館要蓋在離月亮最近的地方。' : '累積粉絲與營收，到工作電腦的圖鑑頁完成夢想。' }; // ISLE_LIVE：圖鑑頁換成博物館工程，沒有「完成夢想」鈕
 }
 let objSig = '';
 function renderObjective() {
@@ -5328,7 +5329,7 @@ function openGui(kind, sec) {
   if (P) P.vx = P.vz = 0; // 停下腳步再拿東西：鏡頭的晃動與側傾回正，手上的道具才對得準 2D 介面
   const it = held();
   if (kind === 'line' && it && it.t === 'gel' && !M.active) { M.sp = it.sp; M.last = null; }
-  if (kind === 'line' && !M.sp) M.sp = (unlockedSpecies().find(s => (S.gel[s.id] || 0) >= 2) || {}).id || null;
+  if (kind === 'line' && !M.sp) M.sp = (isleCraftSpecies().find(s => (S.gel[s.id] || 0) >= 2) || {}).id || null; // 空島凝膠也做得出捏捏（sky.js）
   if (kind === 'decor' && it && it.t === 'prod') D.id = it.p.id;
   if (kind === 'live' && it && it.t === 'prod' && !stockById(L.stageId)) L.stageId = it.p.id;
   GUI.focus = FOCUS; FOCUS = null; const was = guiShow(kind); $('#gui').classList.toggle('sheet', kind === 'line'); $('#gtitle').textContent = g.t; $('#startHint').hidden = true;
@@ -9571,7 +9572,7 @@ function homeStamp() {
 function renderShop() { ui('shop'); } // 電腦的網購（components/stations/Shop.tsx）
 /* ---------- 手作台 ---------- */
 const BN = { busy: false };
-function renderBench() { if (!M.sp || !unlockedSpecies().some(s => s.id === M.sp)) M.sp = (unlockedSpecies().find(s => (S.gel[s.id] || 0) >= 2) || unlockedSpecies()[0]).id; ui('bench'); } // 畫面改由 React 負責（components/stations/）
+function renderBench() { const us = isleCraftSpecies(); if (!M.sp || !us.some(s => s.id === M.sp)) M.sp = (us.find(s => (S.gel[s.id] || 0) >= 2) || us[0]).id; ui('bench'); } // 畫面改由 React 負責（components/stations/）
 function benchMake() {
   if (BN.busy) return; const sp = M.sp; if (!sp || (S.gel[sp] || 0) < 2) return toast('凝膠不足（需要 2 份）'); if (stockFull()) return toast(M.active ? '庫存已滿（產線正在做的那件要留一格）' : '庫存已滿');
   S.gel[sp] -= 2; gelOut(sp, 2); BN.busy = true; renderBench(); sfx.squish(1); [360, 760, 1150].forEach((ms, i) => setTimeout(() => { sfx.crunch(.75 + i * .2, .95); sfx.squish(.5, 1 + i * .08); }, ms)); const bar = $('#benchBar'); if (bar) { bar.style.transition = 'width 1.4s linear'; requestAnimationFrame(() => requestAnimationFrame(() => bar.style.width = '100%')); }
@@ -10325,7 +10326,7 @@ function knStep(dt) {
 const KN_ARM = new THREE.Vector3(.3, -.55, .78).normalize().multiplyScalar(.3);
 function knTipStep() {
   const el = KN.el || (KN.el = $('#knTip')); if (!el) return;
-  const on = (S.knN || 0) < 3 && (S.own.live || S.sales >= 2) && !KN.on && !TARGET && !!VM.g && VM.g.visible && knCan(); // 便宜的先判斷：捏過 3 次以後每格只看一個數字
+  const on = (S.knN || 0) < 3 && (S.own.live || S.sales >= 2) && !KN.on && !TARGET && !P.bow && !!VM.g && VM.g.visible && knCan(); // 便宜的先判斷（P.bow：空島舉著弓，sky-bow.js）：捏過 3 次以後每格只看一個數字
   if (on) { W.cam.updateMatrixWorld(); const txt = TOUCH ? '長按手掌：在手上捏一捏' : '按住 <kbd>E</kbd>：在手上捏一捏'; if (el._t !== txt) { el._t = txt; el.innerHTML = txt; } const q = VM.arm.localToWorld(KN.v.copy(KN_ARM)).project(W.cam); knTipPlace(el, (q.x * .5 + .5) * innerWidth, (-q.y * .5 + .5) * innerHeight); }
   if (el.hidden === on) el.hidden = !on;
 }
@@ -10771,7 +10772,7 @@ window.SlimeGame = {
   branchReady, contractItems, shopItem, shopPrice,
   AVATARS, avatarSVG, ADM_TP, isAdmin, SP, SPECIES, ZONES, RAR, DN, DN_PHASE, creditsHTML, PHOTO_EVT, REPAIRS, UPS, OWN, PACKS, DECO, CUTS, GRADES, GOAL, SHOP_UPS, QUEST, WEEK_MS, CH,
   fmt, cap, slots, upCost, effCrisp, fair, rating, priceOf, weeklyOrders, wkItems, weekNo, invItems, short, farmLeft, fmtSec,
-  unlockedSpecies, gradeOf, priceWhy, packPct, xpLevel, decoBonus,
+  unlockedSpecies, craftSpecies: () => isleCraftSpecies(), gradeOf, priceWhy, packPct, xpLevel, decoBonus, // craftSpecies：產線、手作台列的種類（含有凝膠的空島種）
   qState, nextQuest: () => nextQuest(), questReady: k => questReady(k), madeIn, hintBlock, tideStepsHTML, mapImage, enter: ENTER,
   wareState, get ship() { return S.ship; }, // 商品狀態（城市與網購共用的規則）、還沒演的到貨（手帳的「宅配中」）
   mapView: nmView, mapDraw: nmDraw, // 筆記本的手繪地圖（map.js、components/stations/NoteMap.tsx）

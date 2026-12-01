@@ -105,6 +105,18 @@ export default function Pause() {
           <div className="rx-qual nb-row" role="group" aria-label="畫質"><b>畫質</b>{(['auto', 'high', 'low'] as const).map((k) => (
             <button key={k} type="button" data-act="quality" data-k={k} className={q === k ? 'on' : ''} aria-pressed={q === k}>{{ auto: '自動', high: '高', low: '低' }[k]}</button>
           ))}</div>
+          {(() => { /* 第 5 堂空島：弓的輔助瞄準（public/game/sky-bow.js 的 ui.aim；買了弓才有這一列；自動＝手機大、桌機小） */
+            const a = g.isleUi?.('bow:aim') as { v: number; auto: string; opts: [number, string][] } | null | undefined;
+            return a ? <div className="rx-qual nb-row" role="group" aria-label="弓的輔助瞄準" style={{ flexWrap: 'wrap' }}><b>輔助瞄準</b>{a.opts.map(([v, t]) => (
+              <button key={v} type="button" data-act="isle" data-k={`bow:aim:${v}`} className={a.v === v ? 'on' : ''} aria-pressed={a.v === v} title={v === -1 ? `自動＝${a.auto}` : undefined}>{t}</button>
+            ))}</div> : null;
+          })()}
+          {(() => { /* 第 5 堂空島：風暴王的陪伴模式（public/game/sky-boss.js 的 ui.set／cmd.comp；和輔助瞄準一樣，買了弓才有這一列） */
+            const b = g.isleUi?.('bow:aim') ? (g.isleUi?.('boss:set') as { comp: number } | null | undefined) : null;
+            return b ? <div className="rx-qual nb-row" role="group" aria-label="風暴王的陪伴模式" style={{ flexWrap: 'wrap' }}><b>陪伴模式</b>{([[0, '自動'], [1, '一直開'], [2, '不要']] as const).map(([v, t]) => (
+              <button key={v} type="button" data-act="isle" data-k={`boss:comp:${v}`} className={b.comp === v ? 'on' : ''} aria-pressed={b.comp === v} title={v === 0 ? '自動＝被雲接住兩次之後打開' : undefined}>{t}</button>
+            ))}</div> : null;
+          })()}
           {g.creditsHTML?.() ? <div className="rx-credits" dangerouslySetInnerHTML={{ __html: g.creditsHTML() }} /> : null}
         </section>
 

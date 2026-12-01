@@ -236,6 +236,10 @@ const ISLE_BUDGET = { calls: 120, callsLow: 70, tris: 120000, trisLow: 50000, pt
 | bow | `addTarget(t)`／`dropTarget(t)` | 登記被箭打的東西：`{ c: Vector3, r, isle, hit(arrow) }` | boss（核心、小雲）、quest（彩蛋） |
 | boss | `active()`／`beaten()` | 戰鬥中／打贏過 | quest、move（戰鬥中被接住改送回台緣）、核心 `busy` |
 | quest | `step()` | `S.sky.st` | 所有人（也可以直接讀 `S.sky.st`） |
+| quest（M2 補記） | `advance(n, why)`／`need()`／`needLeft(sp)`／`shop()`／`shopAct(k)`／`mailAdd(sp, n)`／`gui(kind, title, prop)` | **只有 sky-quest 寫 `S.sky.st`**（熱氣球抵達、風暴王放晴、典禮結束都呼叫 advance） | ride、boss、museum、move（櫃台）、bow（後牆的弓） |
+| museum（A7b，M2 補記） | `stage()`／`festOn()`／`objective(early)`／`gUp()`；`dev.st(n)` | 博物館蓋到哪 0～4、月光祭、st ≥ 7 的目標列 | quest、slimes |
+| move（M2 補記） | `catchNow(why, to)` | `to = { x, z, y, id }` 指定落點 | boss |
+| bow（M2 補記） | `raise(on)`／`tip(v)`／`arrows()`／`owned()` | 箭 `{ p, full, pos, dir, ghost }`；`hit` 回 true＝插住、'gone'＝化成光、'drop'＝彈開 | boss、slimes |
 
 ### 2.5 資料登記（**載入時**呼叫；game.js 在宣告字面值時展開）
 | 函式 | 寫進 | game.js 在哪展開 | 規則與範例 |
@@ -427,9 +431,9 @@ isleJobs() → { n, left: [name…], ms }  // 給閘門與 stats
 | `br` | A7 | `[0～10, 0～6, 0～6]` | `st ≥ 2` → br[0] = 10；`st ≥ 3` → br[1] = br[2] = 6 | 雲橋①、雲橋②雲朵、雲橋②風鈴已放幾份 |
 | `plan`、`paid` | A7 | 0／1 | `st ≥ 4` → 1 | 找到藍圖、地基訂料付過 |
 | `rack` | A7 | `[0～5 ×4, 0～1]` | `st ≥ 5` → 前 3 格 5；`st ≥ 7` → 全滿 | 材料架：雲朵、風鈴、彩虹、月光、風暴核心 |
-| `fest`、`gUp` | A7 | 0～3、0／1 | `st === 8` → fest = 3；`st < 7` → 0 | 月光祭進度、賓客上山了沒 |
+| `fest`、`gUp` | A7b（sky-museum） | 0～3、0／1 | `st === 8` → fest = 3；`st < 7` → 0 | 月光祭進度、賓客上山了沒 |
 | `guests` | A7 | ≤ 6 個 `NPC_IDS` 裡的 id、不重複 | — | 賓客 |
-| `mus` | A7 | 長度 9 的陣列，每格 `null` 或 `okP` 過、`fixP` 修過、id 不和 `s.stock`／`s.web`／`s.show` 重複的作品 | — | 博物館 9 格（0～7 台座、8 月光台） |
+| `mus` | A7b（sky-museum；同一模組另有 `sh` 演到第幾個單位 0～55、`photo` 大合照） | 長度 9 的陣列，每格 `null` 或 `okP` 過、`fixP` 修過、id 不和 `s.stock`／`s.web`／`s.show` 重複的作品 | — | 博物館 9 格（0～7 台座、8 月光台） |
 | `ph` | A7 | 1～12 不重複，≤ 12 | — | 博物館照片牆 |
 | `book` | A7 | ≤ 24 筆 `{ n: str 12, c: col, w: 0～7, d: day }` | — | 留言簿（句子從 8 句固定的挑，不開放自由輸入） |
 | `col`、`wk`、`wish`、`vis`、`board` | A7 | quest.md 6.12；`board = { d, k: ≤ 3 個 /^[a-z0-9_]{1,16}$/, f: 0～7 }` | — | 收藏家、輪展、流星（今天給過幾份 0～5）、參觀、任務板 |
@@ -442,7 +446,7 @@ isleJobs() → { n, left: [name…], ms }  // 給閘門與 stats
 | `bow` | A5 | `{ aim: −1～2, tog: 0／1, tut: 0～3, trail: 0／1 }` | — | 輔助瞄準、按住／點兩下、教學、箭的光痕 |
 | `range` | A5 | `{ bull: 0～7, d: day, n: 0～3 }` | — | 靶場三個紅心、今天掉了幾份 |
 | `boss` | A6 | `{ seen, done, pf: 0／1, wins, tries: 0～9999, ph: 0～2, lose: 0～99, comp: 0～2 }` | `st ≥ 6` → done = 1；done → ph = 0 | 風暴王 |
-| `core` | A6 | 0／1 | `rack[4]` 有了 → 0；`done` 但 `core` 0 而且 `rack[4]` 0 → 1 | 手上有沒有風暴核心（放上材料架就交給 A7 的 `rack[4]`） |
+| `core` | A6 | 0～2（2＝放上穹頂托座，quest.md 的寫法） | `rack[4]` 有了 → 0；`done` 但 `core` 0 而且 `rack[4]` 0 → 1 | 手上有沒有風暴核心（放上材料架就交給 A7 的 `rack[4]`） |
 
 **存檔以外的欄位：** `S.own.umb`、`S.own.bow`（H03）；`S.gel.cloud／rainbow／chime`（SP 過濾，自動）；`S.papers` 的新 id（H01、H07）；`S.pos` **不另存**（照舊存 `{x, z, yaw, y}`；空中存 `ISLE.safe`，撐傘回地面途中存站台南側，H06）。**不把 `'sky'` 加進 `ZONES`／`S.zones`**（lib/cloud.ts:46 的「區域 n/4」、`spawnZone` 都會壞）。
 **舊存檔：** 沒有 `S.sky` → `isleFresh()`；`S.done = true` 的老玩家不做遷移（quest.md 6.9.2）；回退到舊版程式時 `S.sky` 原樣留著（game.js:166 的 `Object.assign`），只有 `umb`、`bow` 會被舊版丟掉。塞滿時 `JSON.stringify(S.sky).length ≤ 6,000`。
@@ -467,6 +471,7 @@ isleJobs() → { n, left: [name…], ms }  // 給閘門與 stats
 | isle | `bev` | **房主**→全部 | `e: ['e',['rain','bolt','gust','phase','win','reset']]`、`sd`、`dt: ['i',0,3000]`、`at: ['pts',3,-1e4,1e4]` | 每個事件 | A6 | `win`：自己在台心 16 m 內 → 各自存 `boss.done`、拿核心（照 `giantWin`） |
 | isleH | `hit` | 射中的人→房主 | `part: ['e',['core','mini','body']]`、`i: ['i',0,3]`、`p: ['n',0,1]`、`s` | 0.5 s | A6 | 房主檢查發送者在台上（`ps` 的位置）、核心外露中（+300 ms 寬限）；傷害由房主依 `p` 算 |
 | isleH | `ouch` | 被打的人→房主 | `b: ['i',0,3]` | 事件 | A6 | 房主記「全部人都被接住」才重置階段 |
+| isleH | `sbell` | 客人搖風暴鈴→房主 | `ok`、`bow` | 事件 | A6 | M2 補記：客人搖鈴，由房主開打 |
 
 - `mreq`／`mus`（看朋友博物館的 9 件）是第二期，不做；朋友的展櫃用現有 `st` 的 `show`（quest.md 7.7）。
 - 頭像在島上：核心每 60 格把 `AV` 的頭像開第 4 層；合併後（H67）每位 ≤ 4 次繪製；島上最多畫最近 3 位（LOW 2 位），由核心依距離設 `a.g.visible`（在 `avatarsStep` 之後的 `draw`）。
@@ -480,8 +485,8 @@ isleJobs() → { n, left: [name…], ms }  // 給閘門與 stats
 | `core:map` | A0 | `{ bits, isles: [{ id, name, c, a, open, seen }], bridges: [{ id, pts, done }], me: { x, z, yaw, on } }` | 筆記本空島頁（手寫字、"Slime Hand"） |
 | `quest:project` | A7 | `{ live, rows: [{ k: 'base'\|'hall'\|'dome'\|'open', name, done, need: [{ t, ok, n, of }] }] }` | Codex 的「博物館工程」（`isleLive` 時取代夢想清單與「完成夢想」按鈕） |
 | `quest:board` | A7 | `{ d, tasks: [{ k, t, ok, sub }] }` | 雲港任務板（從板子拿起來的介面，GX 'board' 面） |
-| `quest:mus` | A7 | `{ slots: [{ i, p: 作品\|null, name }], pick: [可以放的作品] }` | 展台（對著台座按 E） |
-| `quest:book` | A7 | `{ list: [{ n, c, w, d }], lines: [8 句] }` | 留言簿（攤開的手帳頁） |
+| `museum:mus`（原 `quest:mus`） | A7b | `{ slots: [{ i, p: 作品\|null, name }], pick: [可以放的作品] }` | 展台（對著台座按 E） |
+| `museum:book`（原 `quest:book`） | A7b | `{ list: [{ n, c, w, d }], lines: [8 句] }` | 留言簿（攤開的手帳頁） |
 | `slimes:hue` | A4 | `[7 個存量]` | Decor.tsx 虹片按鈕的存量 |
 | `move:help`、`bow:help` | A3、A5 | `[{ k: '按住空白鍵', t: '撐傘' }…]`（有那件裝備才回） | NotePages.tsx 操作說明 |
 | `core:equip` | A0 | `[{ k: 'umb'\|'bow', has, where }]`（`st ≥ 1` 或擁有才列） | Inventory.tsx 裝備 |

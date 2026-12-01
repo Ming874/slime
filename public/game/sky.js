@@ -25,8 +25,8 @@
    ============================================================ */
 
 /* ---------- 常數 ---------- */
-const ISLE_LIVE = false;                                // 一般玩家看不看得到空島（M3 整合驗收通過才改 true；開發者工具不看這個）
-const ISLE_OPEN = true;                                 // 最小可玩版本：熱氣球站、雲港、雲朵牧場對一般玩家開放（主線、博物館還沒做，所以 ISLE_LIVE 仍是 false：夢想清單與「完成夢想」照舊）
+const ISLE_LIVE = true;                                 // 一般玩家看不看得到空島（2026-12-01 五個模組做完、整合通過後打開；開發者工具不看這個）
+const ISLE_OPEN = true;                                 // 最小可玩版本：熱氣球站、雲港、雲朵牧場對一般玩家開放（ISLE_LIVE 打開後主線、博物館也開放，這個只在 ISLE_LIVE 是 false 時有差：夢想清單與「完成夢想」照舊）
 // ISLE_LIVE 還沒開時，世界最多照第幾步開（橋、上升氣流、地圖上的橋）：v0 老玩家讀檔被 isleFromV0 換成 st 2、3、6，也走不到只有空殼的 W、B、S、M
 const ISLE_OPEN_MAX = 1;
 // 「世界開到第幾步」：看步數決定通不通、醒不醒的模組都用這個，不要直接讀 S.sky.st（開發者與 ISLE_LIVE 照 st 開）
@@ -89,7 +89,7 @@ function isleSafeCall(f, d, where) { try { return f(); } catch (e) { isleErr(e, 
 function isleAddSpecies(list) {
   for (const s of [].concat(list || [])) {
     if (!s || !/^[a-z][a-z0-9]{1,15}$/.test(s.id) || ISLE_SPECIES.some(o => o.id === s.id)) { isleErr(new Error('空島種登記錯：' + (s && s.id))); continue; }
-    ISLE_SPECIES.push(Object.assign({}, s, { zone: 'forest', w: 0, rar: clamp(Math.round(+s.rar || 1), 1, 4) })); // 照洞穴種：zone 一律 forest、w 一律 0（不在野外生）
+    ISLE_SPECIES.push(Object.assign({}, s, { zone: 'forest', w: 0, rar: Math.max(1, Math.min(4, Math.round(+s.rar || 1))) })); // 照洞穴種：zone 一律 forest、w 一律 0（不在野外生）；載入時 game.js 的 clamp 還沒宣告，不能用
   }
 }
 function isleAddLook(k, look) { if (k && look) ISLE_LOOK[k] = look; }
@@ -98,6 +98,11 @@ function isleAddPack(k, p) { if (k && p) ISLE_PACKS[k] = p; }
 function isleAddQuirk(k, q) { if (k && q) ISLE_QUIRK[k] = q; }
 function isleAddOwn(k, o) { if (!/^[a-z]{2,8}$/.test(k) || !o || !o.name || !(o.cost >= 0)) return isleErr(new Error('空島裝備登記錯：' + k)); ISLE_OWN[k] = o; }
 function isleAddPaper(id, spec) { if (!ISLE_PAPER_RE.test(id) || !spec) return isleErr(new Error('空島的紙 id 不合規則：' + id)); ISLE_PAPERS[id] = spec; }
+// 做得出捏捏的種類（game.js 的產線、手作台、目標列「有凝膠」轉過來；Make.tsx／Bench.tsx 經 SlimeGame.craftSpecies）：
+// 地面解鎖的種類＋手上有過凝膠或圖鑑裡有的空島種（slimes.md 5.2）。unlockedSpecies 排除空島種是給養殖槽、市集、訂單用的，這裡不能排除，不然 GOAL.species 永遠到不了
+function isleCraftSpecies() { const u = unlockedSpecies(); for (const s of SPECIES) if (s.sky && ((S.gel[s.id] || 0) > 0 || S.codex[s.id])) u.push(s); return u; }
+// 空島裝飾零件的形狀（game.js decoGeo 的 default 轉過來）：問登記了 decoGeo(k) 的模組；都沒有就回 null（照舊用預設的小球）
+function isleDecoGeo(k) { for (const m of ISLE_MODS) if (typeof m.decoGeo === 'function') { try { const g = m.decoGeo(k); if (g) return g; } catch (e) { isleErr(e, m.name + '.decoGeo'); } } return null; }
 
 /* ---------- 存檔（計畫書 2.14）：game.js:244 讀檔時就會呼叫，只能用這個檔案的東西、ISLE_MAP、clamp、SP、nmSan ---------- */
 const ISLE_CORE_KEYS = ['v', 'at', 'seen', 'map', 'fx'];
@@ -550,7 +555,7 @@ function isleUi(k) {
       bridges: Object.entries(ISLE_MAP.bridges).map(([id, b]) => ({ id, pts: b.pts.map(p => [p[0], p[1]]), done: isleStOpen() >= b.open })),
       me: P ? { x: +P.x.toFixed(1), z: +P.z.toFixed(1), yaw: +P.yaw.toFixed(2), on: ISLE.on } : null,
     };
-    if (mod === 'core' && key === 'equip') return Object.keys(ISLE_OWN).filter(o => S.own[o] || (S.sky && S.sky.st >= 1)).map(o => ({ k: o, has: !!S.own[o], where: ISLE_OWN[o].cloud ? '雲港的雲朵商店' : '大城市' }));
+    if (mod === 'core' && key === 'equip') return Object.keys(ISLE_OWN).filter(o => S.own[o] || (S.sky && S.sky.st >= 1)).map(o => ({ k: o, has: !!S.own[o], owe: o === 'umb' && !!(S.sky && S.sky.shop && S.sky.shop.owe > 0), where: ISLE_OWN[o].cloud ? '雲港的雲朵商店' : '大城市' }));
     const m = ISLE.mod[mod]; return m && m.ui && typeof m.ui[key] === 'function' ? m.ui[key]() : null;
   }, null, 'isleUi');
 }
@@ -574,7 +579,8 @@ function isleDevRun(cmd, ...a) {
     }
     case 'st': {
       const n = clamp(Math.round(+a[0] || 0), 0, 8), q = ISLE.mod.quest;
-      if (q && q.dev && q.dev.st) q.dev.st(n); else { S.sky.st = n; S.sky = isleSan(S.sky, S); }
+      if (q && q.dev && q.dev.st) q.dev.st(n);
+      else { S.sky.st = n; const c = isleCtx(S); for (const m of ISLE_MODS) if (m.save && typeof m.save.fix === 'function') { try { m.save.fix(S.sky, c); } catch (e) { isleErr(e, m.name + '.save.fix'); } } } // 沒有任務模組：只改 st、跑各模組的跨欄位修正（不重跑 isleSan：沒有 okP 會把展台清空）
       isleRefresh(); save(); return n;
     }
     case 'time': { const want = { day: 120, dusk: 330, night: 420, dawn: 570 }[a[0]]; if (want == null) return; W.dnOff = (W.dnOff || 0) + (((want - DN.t) % DAY_LEN) + DAY_LEN) % DAY_LEN; return a[0]; }

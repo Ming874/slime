@@ -188,16 +188,16 @@
     }
     return false;
   }
-  function catchNow(why) {
+  function catchNow(why, to) { // to：指定落點 { x, z, y, id }（風暴王的泡泡用完送回南入口內側，sky-boss.js）；沒給＝最後站穩的地方
     if (!P || ST.c || !ISLE.on) return false;
     if (ST.umb) umbSet(false); ST.upJump = ST.upUsed = false; ST.dn = null;
-    const R = backTo(), C = new THREE.Vector3(P.x, P.y, P.z);
+    const R = to && isFinite(to.x) && isFinite(to.z) && isFinite(to.y) ? { x: +to.x, z: +to.z, y: +to.y, id: to.id || 'P' } : backTo(), C = new THREE.Vector3(P.x, P.y, P.z);
     const isle = ISLE_MAP.isles[R.id] || ISLE_MAP.isles[(ISLE_MAP.bridges[R.id] || {}).from] || ISLE_MAP.isles.P;
     // 路線：（在島底下就先往外移到島緣外 4 m）→ 升到落點上方 2 m → 水平到落點正上方 → 降下去
     const pts = [C.clone()], hy = Math.max(C.y, R.y + 2), ux = C.x - isle.c[0], uz = C.z - isle.c[1], ul = Math.hypot(ux, uz) || 1;
     const edge = 1 / Math.sqrt((ux / ul / isle.a[0]) ** 2 + (uz / ul / isle.a[1]) ** 2);
     const add = v => { if (v.distanceTo(pts[pts.length - 1]) > .5) pts.push(v); }; // 重複的點會讓 Catmull-Rom 算出 NaN
-    if (ul < edge + 4) add(new THREE.Vector3(isle.c[0] + ux / ul * (edge + 4), C.y, isle.c[1] + uz / ul * (edge + 4)));
+    if (ul < edge + 4 && C.y < isle.y - 1) add(new THREE.Vector3(isle.c[0] + ux / ul * (edge + 4), C.y, isle.c[1] + uz / ul * (edge + 4)));
     const L0 = pts[pts.length - 1]; add(new THREE.Vector3(L0.x, hy, L0.z)); add(new THREE.Vector3(R.x, R.y + 2, R.z)); add(new THREE.Vector3(R.x, R.y, R.z));
     if (pts.length < 2) pts.push(new THREE.Vector3(R.x, R.y + .01, R.z));
     const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal'), L = curve.getLength();
@@ -220,7 +220,7 @@
     } else if (c.ph === 'bounce') { // 在雲上彈兩下（0.6 m、0.25 m）
       const u = c.t / FALL.bounceT, h = u < .55 ? Math.sin(u / .55 * Math.PI) * FALL.bounce[0] : Math.sin((u - .55) / .45 * Math.PI) * FALL.bounce[1];
       P.y = c.y1 + Math.max(0, h);
-      if (u >= 1) { c.ph = 'fly'; c.t = 0; P.y = c.y1; c.curve.points[0].set(P.x, c.y1, P.z); c.curve.updateArcLengths(); c.dyaw = Math.atan2(Math.sin(c.yaw - P.yaw), Math.cos(c.yaw - P.yaw)); c.tk = 0; }
+      if (u >= 1) { c.ph = 'fly'; c.t = 0; P.y = c.y1; const q = c.curve.points; q[0].set(P.x, c.y1, P.z); while (q.length > 2 && q[0].distanceTo(q[1]) < .5) q.splice(1, 1); if (q[0].distanceTo(q[1]) < .01) q[1].y += .05; c.curve.updateArcLengths(); c.dyaw = Math.atan2(Math.sin(c.yaw - P.yaw), Math.cos(c.yaw - P.yaw)); c.tk = 0; } // 起點移到減速停下的地方；剛好停在下一個路線點上時先拿掉那一點（重合的點讓 Catmull-Rom 算出 NaN，getPointAt 丟例外）
     } else if (c.ph === 'fly') { // 雲載著人飄回去（smootherstep：峰值 ≤ 12 m/s、加速度 ≤ 11 m/s²，頭尾都是 0）
       const u = Math.min(1, c.t / c.T), p = c.curve.getPointAt(sm5(u), TMP); P.x = p.x; P.y = p.y; P.z = p.z;
       // 後半段慢慢轉向島心：每格只加「這一格該轉的量」，飄的途中玩家自己轉頭也照樣算，沒動滑鼠的話落地時剛好面向島心
@@ -259,6 +259,7 @@
   function shopAct() {
     const who = shopWho(), cost = umbCost(), owe = (S.sky.shop && S.sky.shop.owe) || 0;
     tut(TUT.shop);
+    { const q = ISLE.mod.quest && ISLE.mod.quest.api; if (q && q.shop && q.shop()) return; } // 店長阿雲（sky-quest.js）接手：傘、弓、零件包；回 false（ISLE_LIVE 之前的一般玩家）照下面原本的小雲店員
     if (S.own.umb && owe > 0) return talk(who, [{ t: '傘好用嗎？先借你的傘錢是 ' + fmt(owe) + '，有空再還就好。', opt: [
       { t: '還傘錢', sub: fmt(owe), ok: () => S.money >= owe, no: '錢不夠', nf: ['不急不急，多賣幾個捏捏再來。'], f: shopRepay },
       { t: '下次再還', e: 1, f: () => ['好喔，傘你先用。'] }] }]);
@@ -711,13 +712,13 @@ else {
     exit(how) { if (how !== 'umb') { ST.dn = null; ST.c = null; ISLE.air = false; umbSet(false); } },
     busy: () => !!ST.c,
     save: {
-      keys: ['mv', 'shop'],
-      fresh: () => ({ mv: { tut: 0, glide: 0 }, shop: { owe: 0 } }),
-      san: (o, c) => { const m = c.obj(o.mv), s = c.obj(o.shop); return { mv: { tut: c.int(m.tut, 0, 255, 0), glide: c.int(m.glide, 0, 9999, 0) }, shop: { owe: c.int(s.owe, 0, 9999, 0) > 0 ? SHOP.cost : 0 } }; }, // shop 照 2.14 屬 A7（{ owe: 0 或 300 }），這一版 A3 暫管；A7 接手時把這個鍵移過去
+      keys: ['mv'], // shop（傘錢欠多少）照 2.14 屬 A7：已經移到 sky-quest.js（清法相同，舊存檔的 owe 不會丟）
+      fresh: () => ({ mv: { tut: 0, glide: 0 } }),
+      san: (o, c) => { const m = c.obj(o.mv); return { mv: { tut: c.int(m.tut, 0, 255, 0), glide: c.int(m.glide, 0, 9999, 0) } }; },
     },
     ui: { help: () => S.own.umb ? [{ k: TOUCH ? '按住跳躍鍵' : '按住空白鍵', t: '在空中撐傘' }, { k: '放開', t: '收傘' }, { k: '低頭', t: '飛快一點' }] : null }, // 筆記本操作說明（2.16 move:help）
     net: { umb: { f: { u: ['i', 0, 1] }, rate: .15, recv: (c, pl, from) => frRecv(from, c.u) } }, // 朋友撐傘（草稿 4.2 多人：狀態只有 u 一個欄位）
-    api: { inDraft: () => ST.draft ? ST.draft.id : null, umbOpen: () => ST.umb, catchNow: why => catchNow(why || 'api'), catching: () => !!ST.c, down: () => !!ST.dn },
+    api: { inDraft: () => ST.draft ? ST.draft.id : null, umbOpen: () => ST.umb, catchNow: (why, to) => catchNow(why || 'api', to), catching: () => !!ST.c, down: () => !!ST.dn },
     dev: {
       umb(on) { S.own.umb = on !== 'off'; return S.own.umb; },
       catch() { return catchNow('dev'); },

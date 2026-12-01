@@ -34,7 +34,7 @@ export type Game = {
   fmt: (n: number) => string; cap: () => number; slots: () => number; upCost: (k: string) => number; effCrisp: (p: Product) => number;
   fair: (p: Partial<Product> & { sp: string }, ch: string) => number; rating: () => number; priceOf: (p: Product, ch: string) => number;
   weeklyOrders: () => Order[]; wkItems: (o: Order) => Product[]; weekNo: () => number; invItems: () => InvItem[]; short: (id: string) => string;
-  farmLeft: () => number; fmtSec: (s: number) => string; unlockedSpecies: () => Species[];
+  farmLeft: () => number; fmtSec: (s: number) => string; unlockedSpecies: () => Species[]; craftSpecies?: () => Species[]; // craftSpecies：產線、手作台列的種類（含有凝膠的空島種，sky.js isleCraftSpecies）
   gradeOf: (p: Partial<Product> & { sp: string }) => Grade; priceWhy: (p: Product, ch: string) => string; packPct: (k: string) => string;
   qState: () => { map: number[]; frags: number[]; notes: number[]; tide: number[]; read: Record<string, boolean> };
   nextQuest: () => string | null; questReady: (k: string) => boolean; madeIn: (zone: string) => number;
