@@ -1,0 +1,232 @@
+/* ===== F2 教學模式（史萊姆製作課）=====
+   遊戲的其他介面藏起來（真實遊戲場景只留世界畫布 #worldCv）；刻意不用 filter / backdrop-filter（教室的 3D 畫面已經很吃顯示卡） */
+html.teach-on body > :not(#teach) { visibility: hidden !important; }
+html.teach-on #worldCv { visibility: visible !important; }
+
+#teach {
+  --pn: rgba(22, 24, 48, .9); --pn2: rgba(30, 32, 62, .95); --ln: rgba(190, 196, 255, .16); --ln2: rgba(190, 196, 255, .34);
+  --tx: #f6f2ff; --dim: #a9a7cf; --acc: #ffd166; --ok: #6ee7a8; --hot: #fb7185; --blu: #7dd3fc; --pur: #c4b5fd;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Courier New", monospace;
+  --sideW: min(300px, 30vw);
+  position: fixed; inset: 0; z-index: 2147483000; display: none; color: var(--tx);
+  font-family: "Inter", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; font-size: 15px; letter-spacing: .3px;
+  user-select: none; -webkit-user-select: none; background: #1b2142;
+}
+#teach.on { display: block; }
+#teach.world { background: none; }
+#teach * { box-sizing: border-box; }
+#teach button { font: inherit; color: inherit; cursor: pointer; }
+#teach code { font-family: var(--mono); font-size: .92em; color: var(--acc); background: rgba(255, 209, 102, .1); padding: 0 4px; border-radius: 4px; }
+#teach b { font-weight: 700; }
+#teach .tv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+#teach .lbl, #teach .pnl { position: absolute; inset: 0; pointer-events: none; }
+
+/* ---- 上方：品牌、章名、進度條 ---- */
+#teach .top { position: absolute; left: 0; right: 0; top: 0; height: 46px; display: flex; align-items: center; gap: 14px; padding: 0 12px 0 16px;
+  background: linear-gradient(180deg, rgba(14, 14, 34, .92), rgba(14, 14, 34, 0)); z-index: 2; }
+#teach .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: 2px; font-size: 13px; color: var(--ok); white-space: nowrap; }
+#teach kbd { font-family: var(--mono); font-size: 11px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--ln2); color: var(--tx); background: rgba(255,255,255,.05); letter-spacing: 0; }
+#teach .chap { white-space: nowrap; font-size: 13px; color: var(--dim); display: flex; align-items: center; gap: 6px; }
+#teach .chap b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--acc); color: #2a1d00; font-size: 12px; }
+#teach .bar { flex: 1; display: flex; gap: 7px; align-items: center; min-width: 0; overflow: hidden; }
+#teach .bar .grp { display: flex; gap: 2px; flex: 1; min-width: 0; }
+#teach .bar i { flex: 1; height: 6px; min-width: 3px; border-radius: 3px; background: rgba(255,255,255,.13); cursor: pointer; transition: background .2s, transform .2s; }
+#teach .bar i:hover { background: rgba(255,255,255,.32); }
+#teach .bar i.ok { background: rgba(110, 231, 168, .65); }
+#teach .bar i.cur { background: var(--acc); transform: scaleY(1.6); }
+#teach .top > button { height: 30px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--ln2); background: rgba(255,255,255,.05); font-size: 13px; }
+#teach .top > button:hover { background: rgba(255,255,255,.12); }
+#teach .top .b-x { width: 30px; padding: 0; }
+
+/* ---- 標題 ---- */
+#teach .head { position: absolute; left: 22px; top: 58px; display: flex; gap: 14px; align-items: flex-start; max-width: min(640px, calc(100vw - var(--sideW) - 70px)); pointer-events: none; text-shadow: 0 2px 10px rgba(0,0,0,.6); z-index: 1; }
+#teach .head .no { font-family: var(--mono); font-size: 42px; line-height: 1; color: var(--acc); letter-spacing: -1px; }
+#teach .head h2 { margin: 0; font-size: 30px; line-height: 1.15; letter-spacing: 2px; }
+#teach .head p { margin: 6px 0 0; font-size: 16px; color: #dcd8f4; line-height: 1.55; }
+#teach.enter .head { animation: tIn .45s cubic-bezier(.2,.8,.2,1); }
+@keyframes tIn { from { opacity: 0; transform: translateX(calc(var(--dir, 1) * 26px)); } }
+
+/* ---- 右上：小任務與冷知識 ---- */
+#teach .side { position: absolute; right: 16px; top: 58px; width: var(--sideW); display: flex; flex-direction: column; gap: 8px; pointer-events: none; z-index: 1; }
+#teach .side > div { display: none; position: relative; padding: 10px 12px; border-radius: 14px; background: var(--pn); border: 1px solid var(--ln); line-height: 1.5; font-size: 14px; }
+#teach .side > div.on { display: block; }
+#teach .side em { display: block; font-style: normal; font-size: 11px; letter-spacing: 3px; color: var(--dim); margin-bottom: 2px; }
+#teach .task { border-color: rgba(255, 209, 102, .4) !important; padding-right: 40px !important; }
+#teach .task em { color: var(--acc); }
+#teach .task .ck { position: absolute; right: 10px; top: 9px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255, 209, 102, .5); }
+#teach .task.ok { border-color: rgba(110, 231, 168, .6) !important; background: rgba(18, 56, 46, .92); }
+#teach .task.ok em { color: var(--ok); }
+#teach .task.ok .ck { border-color: var(--ok); background: var(--ok); }
+#teach .task.ok .ck::after { content: ""; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px; border: solid #0b2a1e; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+#teach .task.pop { animation: tPop .55s cubic-bezier(.2,1.6,.3,1); }
+@keyframes tPop { 40% { transform: scale(1.06); } }
+#teach .fact span { color: #d6d2ef; }
+
+/* ---- 左邊：程式碼面板 ---- */
+#teach .code { position: absolute; left: 22px; top: 50%; transform: translateY(-40%); display: none; width: min(470px, 42vw); border-radius: 14px; background: rgba(14, 14, 32, .92); border: 1px solid var(--ln); overflow: hidden; z-index: 1; }
+#teach .code.wide { width: min(560px, 47vw); }
+#teach .code.on { display: block; }
+#teach .code .cf { padding: 7px 12px; font-size: 12px; color: var(--dim); letter-spacing: 1px; border-bottom: 1px solid var(--ln); background: rgba(255,255,255,.03); }
+#teach .code pre { margin: 0; padding: 12px 14px; font-family: var(--mono); font-size: 14px; max-height: 46vh; overflow: auto; line-height: 1.7; color: #e2def8; white-space: pre-wrap; word-break: break-word; }
+#teach .code .ln { display: block; border-radius: 4px; margin: 0 -6px; padding: 0 6px; transition: background .15s; }
+#teach .code .ln.hl { background: rgba(255, 209, 102, .16); box-shadow: inset 3px 0 0 var(--acc); }
+#teach .code .k { color: #f0a6ca; font-style: normal; }
+#teach .code .t { color: #7dd3fc; font-style: normal; }
+#teach .code .f { color: #86efac; font-style: normal; }
+#teach .code .n { color: #fdba74; font-style: normal; }
+#teach .code .s { color: #bef264; font-style: normal; }
+#teach .code .c { color: #8b87b5; font-style: italic; }
+#teach .code .v { display: inline-flex; align-items: center; gap: 4px; padding: 0 5px; margin: 0 1px; border-radius: 6px; color: #2a1d00; background: var(--acc); font-weight: 700; cursor: ew-resize; font-style: normal; box-shadow: 0 0 0 2px rgba(255, 209, 102, .2); touch-action: none; }
+#teach .code .v.opt, #teach .code .v.col { cursor: pointer; }
+#teach .code .v:hover, #teach .code .v.drag { background: #ffe29a; box-shadow: 0 0 0 3px rgba(255, 209, 102, .38); }
+#teach .code .v.bump { animation: vBump .25s; }
+@keyframes vBump { 50% { transform: scale(1.12); } }
+#teach .code .sw { display: inline-block; width: 11px; height: 11px; border-radius: 3px; border: 1px solid rgba(0,0,0,.4); }
+#teach .code .ch-hint { padding: 6px 12px 8px; font-size: 12px; color: var(--dim); border-top: 1px solid var(--ln); }
+#teach .code .ch-hint b { color: var(--acc); }
+
+/* ---- 下方控制列 ---- */
+#teach .dock { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; max-width: min(1000px, calc(100vw - 150px)); z-index: 1; }
+#teach .dock:empty { display: none; }
+#teach .ctl { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 10px; border-radius: 14px; background: var(--pn2); border: 1px solid var(--ln); font-size: 14px; }
+#teach .ctl > span { color: var(--dim); white-space: nowrap; }
+#teach .ctl.br { flex-basis: 100%; height: 0; min-height: 0; padding: 0; border: 0; background: none; }
+#teach .sl input { -webkit-appearance: none; appearance: none; width: 150px; height: 6px; border-radius: 3px; outline: none; cursor: pointer;
+  background: linear-gradient(90deg, var(--acc) var(--k, 50%), rgba(255,255,255,.15) var(--k, 50%)); }
+#teach .sl input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 3px solid var(--acc); box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+#teach .sl input::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid var(--acc); }
+#teach .sl b { min-width: 52px; text-align: right; font-family: var(--mono); color: var(--acc); }
+#teach .tg, #teach .bt { padding: 0; border: 0; background: none; }
+#teach .tg button, #teach .bt button { height: 40px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--ln); background: var(--pn2); display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+#teach .tg button:hover, #teach .bt button:hover { border-color: var(--ln2); background: rgba(48, 50, 92, .96); }
+#teach .bt button:active { transform: translateY(1px); }
+#teach .tg i { width: 30px; height: 17px; border-radius: 9px; background: rgba(255,255,255,.17); position: relative; transition: background .15s; }
+#teach .tg i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 13px; height: 13px; border-radius: 50%; background: #d7d4ee; transition: transform .15s; }
+#teach .tg button.on i { background: var(--ok); }
+#teach .tg button.on i::after { transform: translateX(13px); background: #fff; }
+#teach .bt.hot button { border-color: rgba(255, 209, 102, .55); color: var(--acc); }
+#teach .bt.big button { height: 46px; padding: 0 20px; font-size: 16px; font-weight: 700; }
+#teach .ch { padding-right: 4px; }
+#teach .ch button, #teach .qz button { height: 30px; padding: 0 11px; border-radius: 9px; border: 1px solid transparent; background: rgba(255,255,255,.07); white-space: nowrap; }
+#teach .ch button:hover, #teach .qz button:hover { background: rgba(255,255,255,.14); }
+#teach .ch button.on { background: var(--acc); color: #2a1d00; font-weight: 700; }
+#teach .st b { font-family: var(--mono); font-size: 17px; color: var(--ok); min-width: 30px; }
+#teach .st.big b { font-size: 24px; }
+#teach .qz { flex-wrap: wrap; padding: 6px 10px; max-width: 780px; }
+#teach .qz > span { color: var(--tx); font-weight: 700; margin-right: 4px; white-space: normal; }
+#teach .qz button.yes { background: var(--ok); color: #0b2a1e; font-weight: 700; }
+#teach .qz button.no { animation: qNo .4s; background: rgba(251, 113, 133, .32); }
+#teach .qz.solved button:not(.yes) { opacity: .4; }
+@keyframes qNo { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+
+/* ---- 上一個／下一個 ---- */
+#teach .nav { position: absolute; bottom: 18px; width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--ln2); background: var(--pn2); font-size: 30px; line-height: 1; display: grid; place-items: center; padding-bottom: 4px; z-index: 1; }
+#teach .nav:hover:not(:disabled) { background: rgba(58, 60, 110, .96); }
+#teach .nav:disabled { opacity: .25; cursor: default; }
+#teach .prev { left: 18px; }
+#teach .next { right: 18px; }
+#teach .next.pulse { background: var(--ok); color: #0b2a1e; border-color: var(--ok); animation: nPulse 1.4s ease-in-out infinite; }
+@keyframes nPulse { 50% { box-shadow: 0 0 0 10px rgba(110, 231, 168, 0); } 0%, 100% { box-shadow: 0 0 0 0 rgba(110, 231, 168, .55); } }
+
+/* ---- 3D 標籤 ---- */
+#teach .tl { position: absolute; left: 0; top: 0; padding: 3px 8px; border-radius: 8px; background: rgba(18, 18, 40, .86); border: 1px solid var(--ln2); font-size: 13px; white-space: nowrap; pointer-events: none; will-change: transform; margin-top: -6px; }
+#teach .tl.acc { border-color: var(--acc); color: var(--acc); }
+#teach .tl.ok { border-color: var(--ok); color: var(--ok); }
+#teach .tl.hot { border-color: var(--hot); color: #ffc2cc; }
+#teach .tl.blu { border-color: var(--blu); color: var(--blu); }
+#teach .tl.pur { border-color: var(--pur); color: var(--pur); }
+#teach .tl.big { font-size: 18px; font-weight: 700; padding: 4px 12px; }
+#teach .tl.mono { font-family: var(--mono); }
+#teach .tl.dot { padding: 2px 6px; font-size: 11px; font-family: var(--mono); }
+#teach .tl.plain { background: none; border: 0; text-shadow: 0 1px 4px #000, 0 0 8px #000; }
+
+/* ---- 2D 面板 ---- */
+#teach .pn { position: absolute; pointer-events: auto; border-radius: 16px; background: var(--pn); border: 1px solid var(--ln); overflow: hidden; touch-action: none; z-index: 1; }
+#teach .pn canvas { display: block; max-width: calc(100vw - 32px); height: auto !important; }
+#teach .pn-center { left: 50%; top: 53%; transform: translate(-50%, -50%); }
+#teach .pn-right { right: 16px; top: 50%; transform: translateY(-36%); }
+#teach .pn-left { left: 22px; top: 50%; transform: translateY(-40%); }
+#teach .pn-bottom { left: 50%; bottom: 76px; transform: translateX(-50%); }
+#teach .pn.clear { background: none; border: 0; }
+#teach .pn.html { padding: 12px 14px; font-size: 14px; line-height: 1.5; user-select: text; -webkit-user-select: text; max-height: calc(100vh - 200px); overflow: auto; }
+#teach .pn.html textarea, #teach .pn.html input[type=text], #teach .pn.html input[type=number] { width: 100%; font: 13px/1.5 var(--mono); color: var(--tx); background: rgba(0,0,0,.28); border: 1px solid var(--ln2); border-radius: 10px; padding: 8px 10px; outline: none; resize: vertical; }
+#teach .pn.html textarea:focus, #teach .pn.html input:focus { border-color: var(--acc); }
+#teach .pn.html button { height: 32px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--ln2); background: rgba(255,255,255,.07); }
+#teach .pn.html button:hover { background: rgba(255,255,255,.14); }
+#teach .pn.html button.on { background: var(--acc); color: #2a1d00; border-color: var(--acc); font-weight: 700; }
+#teach .pn.html .bad { color: var(--hot); }
+#teach .pn.html .good { color: var(--ok); }
+#teach .pn.html h4 { margin: 0 0 6px; font-size: 13px; letter-spacing: 2px; color: var(--dim); font-weight: 600; }
+#teach .pn-center canvas { max-height: calc(100vh - 250px); width: auto !important; max-width: calc(100vw - 2 * var(--sideW) + 120px); }
+
+/* ---- 目錄 ---- */
+#teach .toc { position: absolute; inset: 0; display: none; background: rgba(12, 12, 30, .88); z-index: 5; overflow: auto; padding: 60px 24px 40px; }
+#teach.toc-on .toc { display: block; }
+#teach .toc-in { max-width: 1100px; margin: 0 auto; }
+#teach .toc header { display: flex; align-items: baseline; gap: 14px; margin-bottom: 14px; }
+#teach .toc header h2 { margin: 0; font-size: 26px; letter-spacing: 3px; }
+#teach .toc header span { color: var(--ok); font-family: var(--mono); }
+#teach .toc header .reset { margin-left: auto; height: 30px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--ln2); background: none; color: var(--dim); font-size: 13px; }
+#teach .toc header .reset.sure { color: var(--hot); border-color: var(--hot); }
+#teach .toc section { margin-bottom: 16px; }
+#teach .toc h3 { margin: 0 0 8px; font-size: 16px; display: flex; align-items: center; gap: 8px; letter-spacing: 1px; }
+#teach .toc h3 b { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--acc); color: #2a1d00; font-size: 12px; }
+#teach .toc h3 small { color: var(--dim); font-weight: 400; font-family: var(--mono); font-size: 12px; }
+#teach .toc h3 i { color: var(--dim); font-weight: 400; font-style: normal; font-size: 12px; letter-spacing: 0; }
+#teach .toc section > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+#teach .toc button { display: flex; align-items: center; gap: 8px; text-align: left; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--ln); background: var(--pn2); position: relative; }
+#teach .toc button:hover { border-color: var(--ln2); background: rgba(48, 50, 92, .96); }
+#teach .toc button b { font-family: var(--mono); color: var(--acc); font-size: 13px; }
+#teach .toc button span { flex: 1; font-size: 14px; }
+#teach .toc button em { font-style: normal; font-size: 10px; color: var(--blu); border: 1px solid rgba(125, 211, 252, .45); border-radius: 4px; padding: 0 4px; }
+#teach .toc button.ok { border-color: rgba(110, 231, 168, .5); }
+#teach .toc button.ok b { color: var(--ok); }
+#teach .toc button.ok::after { content: "✓"; color: var(--ok); font-weight: 700; }
+#teach .toc button.cur { box-shadow: 0 0 0 2px var(--acc); }
+
+/* ---- 換章大字卡、錯誤、提示 ---- */
+#teach .card { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); text-align: center; width: max-content; max-width: 92vw; pointer-events: none; opacity: 0; z-index: 4; text-shadow: 0 4px 24px #000, 0 0 2px #000; }
+#teach .card.on { animation: cIn 1.5s ease both; }
+#teach .card small { display: block; font-size: 16px; letter-spacing: 8px; color: var(--acc); }
+#teach .card b { display: block; font-size: clamp(30px, 5.4vw, 56px); letter-spacing: .14em; margin: 4px 0; }
+#teach .card span { display: block; font-size: 17px; color: #dcd8f4; letter-spacing: 2px; }
+@keyframes cIn { 0% { opacity: 0; transform: translate(-50%, -40%) scale(.96); } 18%, 70% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -56%); } }
+#teach .err { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: none; padding: 16px 22px; border-radius: 14px; background: rgba(52, 14, 28, .95); border: 1px solid rgba(251, 113, 133, .55); text-align: center; max-width: 520px; z-index: 3; }
+#teach .err.on { display: block; }
+#teach .err b { display: block; font-size: 17px; margin-bottom: 4px; }
+#teach .err small { color: #ffc2cc; font-family: var(--mono); }
+#teach .tst { position: absolute; left: 50%; top: 34%; transform: translate(-50%, 6px); padding: 9px 18px; border-radius: 999px; background: rgba(20, 36, 42, .96); border: 1px solid rgba(110, 231, 168, .55); color: var(--tx); font-size: 15px; opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; z-index: 3; max-width: 80vw; text-align: center; }
+#teach .tst.on { opacity: 1; transform: translate(-50%, 0); }
+
+/* 真實遊戲場景：畫面上方／下方加一點暗，讓字看得清楚 */
+#teach.world::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(0,0,0,.5) 0, rgba(0,0,0,0) 190px, rgba(0,0,0,0) calc(100% - 140px), rgba(0,0,0,.45) 100%); }
+
+@media (max-width: 900px) {
+  #teach { --sideW: 230px; font-size: 14px; }
+  #teach .head h2 { font-size: 24px; }
+  #teach .head .no { font-size: 32px; }
+  #teach .head p { font-size: 14px; }
+  #teach .side > div { font-size: 13px; padding: 8px 10px; }
+  #teach .code { width: min(400px, 52vw); }
+  #teach .sl input { width: 120px; }
+  #teach .brand span, #teach .chap { display: none; }
+}
+@media (max-width: 680px) {
+  #teach { --sideW: 190px; }
+  #teach .head { gap: 8px; }
+  #teach .head h2 { font-size: 20px; letter-spacing: 1px; }
+  #teach .head .no { font-size: 26px; }
+  #teach .head p { font-size: 13px; }
+  #teach .side { gap: 6px; }
+  #teach .side > div { font-size: 12px; line-height: 1.45; }
+  #teach .code { width: calc(100vw - 44px); top: auto; bottom: 150px; transform: none; }
+  #teach .code pre { font-size: 12.5px; max-height: 30vh; }
+  #teach .ctl { min-height: 34px; font-size: 13px; }
+  #teach .nav { width: 42px; height: 42px; font-size: 24px; }
+  #teach .dock { max-width: calc(100vw - 110px); bottom: 14px; gap: 6px; }
+  #teach .sl input { width: 92px; }
+  #teach .sl b { min-width: 40px; }
+  #teach .fact { display: none !important; }
+  #teach .pn-right { top: 150px; right: 10px; transform: scale(.78) !important; transform-origin: top right; }
+  #teach .pn-center { top: 56%; }
+}

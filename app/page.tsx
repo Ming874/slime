@@ -22,12 +22,19 @@ import './minimap.css'; // 小地圖（左下角，手機在左上角）與按 M
 
 const ROOT = process.cwd();
 const versioned = (p: string) => `/${p}?v=${crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'public', p))).digest('hex').slice(0, 12)}`;
+// F2 教學模式：teach.js 開機就載入（只有按鍵攔截），教室本身（public/game/teach/ 底下的檔案）第一次按 F2 才下載。
+// 雜湊包含整個資料夾，teach.js 再把自己的 ?v= 接到那些檔案的網址上：任何一個檔案改了，全部換新網址
+const teachVersioned = () => {
+  const h = crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'public/game/teach.js'))), dir = path.join(ROOT, 'public/game/teach');
+  for (const f of fs.readdirSync(dir).sort()) { h.update(f); h.update(fs.readFileSync(path.join(dir, f))); }
+  return `/game/teach.js?v=${h.digest('hex').slice(0, 12)}`;
+};
 
 export default function Game() {
   const html = fs.readFileSync(path.join(ROOT, 'game', 'dom.html'), 'utf8');
-  const scripts = ['vendor/three.min.js', 'vendor/peerjs.min.js', 'game/caves.js', 'game/talk.js', 'game/regions.js', 'game/region-plain.js', 'game/region-coast.js', 'game/region-volcano.js', 'game/region-snow.js', 'game/igloo.js', 'game/map.js', 'game/blossom.js', 'game/story.js','game/netclock.js',
+  const scripts = ['vendor/three.min.js', 'vendor/peerjs.min.js', 'game/teach.js', 'game/caves.js', 'game/talk.js', 'game/regions.js', 'game/region-plain.js', 'game/region-coast.js', 'game/region-volcano.js', 'game/region-snow.js', 'game/igloo.js', 'game/map.js', 'game/blossom.js', 'game/story.js','game/netclock.js',
     // 第 5 堂空島（sky.js 是核心，其他是各模組；順序見 docs/lesson5-impl-plan.md 1.3）
-    'game/sky.js', 'game/sky-map.js', 'game/sky-world.js', 'game/sky-ride.js', 'game/sky-move.js', 'game/sky-slimes.js', 'game/sky-bow.js', 'game/sky-boss.js', 'game/sky-quest.js', 'game/sky-museum.js', 'game/admin-cmd.js', 'game/admin-god.js', 'game/bag.js', 'game/taxi-cab.js', 'game/city-3d.js', 'game/city-rooms.js', 'game/minimap.js', 'game/hud-fit.js', 'game/game.js'].map(versioned); // caves.js（第 4 堂山洞）、talk.js（世界裡的對話）、regions.js 與各區檔案、map.js（筆記本的手繪地圖）、story.js（主線；用 regions.js 的鉤子）都要在 game.js 之前
+    'game/sky.js', 'game/sky-map.js', 'game/sky-world.js', 'game/sky-ride.js', 'game/sky-move.js', 'game/sky-slimes.js', 'game/sky-bow.js', 'game/sky-boss.js', 'game/sky-quest.js', 'game/sky-museum.js', 'game/admin-cmd.js', 'game/admin-god.js', 'game/bag.js', 'game/taxi-cab.js', 'game/city-3d.js', 'game/city-rooms.js', 'game/minimap.js', 'game/hud-fit.js', 'game/game.js'].map((p) => (p === 'game/teach.js' ? teachVersioned() : versioned(p))); // teach.js（F2 教學模式的按鍵攔截，要比其他模組的捕獲監聽器早註冊）、caves.js（第 4 堂山洞）、talk.js（世界裡的對話）、regions.js 與各區檔案、map.js（筆記本的手繪地圖）、story.js（主線；用 regions.js 的鉤子）都要在 game.js 之前
   for (const s of scripts) preload(s, { as: 'script' }); // 登入的同時就開始下載
   return (
     <>

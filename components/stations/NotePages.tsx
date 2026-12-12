@@ -91,6 +91,7 @@ function KeyboardMap() {
           <li><K>M</K><span>攤開大地圖（左下角的小地圖攤開成一整張；走過的地方才畫上去），再按一次收起</span></li>
           <li><i>按住</i><K w={2.6}>Tab</K><span>畫面上的錢、粉絲、目標全部攤開</span></li>
           <li><K w={2.6}>Alt</K><span>暫時放開滑鼠（遊戲不會停）</span></li>
+          <li><K w={2.6}>F2</K><span>遊戲製作課：50 堂互動小課，看這個遊戲是怎麼做出來的（遊戲會先停住）</span></li>
         </ul>
       </section>
       {sky.length > 0 && (

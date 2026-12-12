@@ -6567,6 +6567,7 @@ document.addEventListener('click', e => {
     case 'quality': if (['auto', 'high', 'low'].includes(k)) { S.quality = k; applyQuality(true); save(); ui('pause'); toast('畫質：' + { auto: '自動', high: '高', low: '低' }[k]); } break;
     case 'sens': S.sens = (S.sens + 1) % 3; renderTop(); save(); break;
     case 'help': nbPage('help'); break; // 操作說明＝筆記本第 1 頁的手繪鍵位圖（主選單：釘在選單欄上的那張紙）
+    case 'teach': if (window.TEACH) TEACH.toggle(); break; // 筆記本的「教學模式」＝按 F2（觸控也能開；public/game/teach.js）
     case 'home': if (RIDE.on) break; if (ISLE.on || ISLE.air) { closeGui(); isleHome(); break; } if (inCity()) { closeGui(); const rm = RM(); setTimeout(() => rideStart('c2v', rm ? { seated: true } : { fly: true }), HC.fade + 30); } else homeGlide(); break; // 城市：從原地滑翔到招呼站那台車的右門外、坐進去走回程（減少動態：筆記本擋著時直接坐進去）；月光谷：滑翔回中央平地
     case 'paperFlip': if (GUI.kind === 'paper' && PAPER.cur && PAPER.cur.v === 'postcard') { PAPER.flip ^= 1; sfx.paper('flip'); ui('paper'); } break;
     case 'clipOpen': if (S.papers[+k]) { CLIP.i = +k; CLIP.flip = 0; sfx.paper('lift'); ui('inv'); } break;
@@ -10423,6 +10424,32 @@ function drsStep(dt) {
 }
 /* ---------- 主迴圈 ---------- */
 let lastT = performance.now(), secAcc = 0, webAcc = 0, saveAcc = 0, hudN = 0, pickN = 0;
+/* ---------- F2 教學模式（public/game/teach.js 與 public/game/teach/）----------
+   開著時整個世界停住：主迴圈不跑也不畫（教室用自己的畫布）、音效暫停；關掉時小店與企業的期限扣掉上課的時間（跟切到別的分頁一樣）。
+   多人連線時不開（世界不能停）。teachStep：教室最後一課（慢動作）借用真正的世界跑一格，只在教學模式裡呼叫。 */
+const TEACH_G = { on: false, t0: 0, ac: false };
+function teachWhy() {
+  if (!W.ready) return '遊戲還在準備，等一下再按 F2';
+  if (NET.on || COOP.on) return '多人連線中不能開教學模式（先離開房間）';
+  if (!$('#modal').hidden) return '先關掉目前的視窗，再按 F2';
+  if (INTRO.on || RIDE.on) return '等這段過場結束，再按 F2';
+  if (GUI.kind && GUI.kind !== 'pause') return '先關掉目前的畫面，再按 F2';
+  return '';
+}
+function teachHold(on, relock) {
+  if (!!on === TEACH_G.on) return;
+  TEACH_G.on = !!on;
+  if (on) {
+    TEACH_G.t0 = Date.now(); KEYS.clear(); IN.hold = IN.holdE = false; if (IN.tabT) { IN.tabT = 0; hudPeek(false); }
+    unlockMouse(); TEACH_G.ac = !!AC && AC.state === 'running'; if (TEACH_G.ac) AC.suspend().catch(() => { });
+    save(); return;
+  }
+  bizPause(Date.now() - TEACH_G.t0); lastT = performance.now(); KEYS.clear();
+  if (TEACH_G.ac && AC) AC.resume().catch(() => { });
+  if (GUI.kind || TITLE.on || TOUCH) return; // 從暫停選單、主選單打開的：回到原本的畫面
+  if (relock) lockMouse(); else openGui('pause'); // F2／✕ 關掉（使用者手勢）→ 直接回到操控；Esc 關掉 → 打開暫停選單（瀏覽器不讓 Esc 重新鎖定滑鼠）
+}
+function teachStep(dt) { if (!TEACH_G.on || !W.ready) return; if (TITLE.on) titleStep(dt); else worldStep(dt); } // 主選單打開的：主選單的鏡頭照舊繞著飛
 const tmpC = new THREE.Color(), tmpC2 = new THREE.Color(), tmpV = new THREE.Vector3(), tmpM = new THREE.Matrix4();
 const ENVC = [0, 1, 2, 3, 4].map(() => new THREE.Color());
 const SUN_D = new THREE.Vector3(30, 55, 22).normalize(), SUN_R = new THREE.Vector3().crossVectors(SUN_D, new THREE.Vector3(0, 1, 0)).normalize(), SUN_U = new THREE.Vector3().crossVectors(SUN_R, SUN_D).normalize();
@@ -10712,6 +10739,7 @@ function worldDraw(calm) {
   r.render(W.scene, W.cam); sm.autoUpdate = au;
 }
 function loop(now) {
+  if (TEACH_G.on) { lastT = now; requestAnimationFrame(loop); return; } // F2 教學模式：世界停住（見 teachHold）
   const dt = clamp((now - lastT) / 1000, 0, .1); lastT = Math.max(lastT, now);
   if (S.up.farm > 0) { if (!S.farmT) S.farmT = Date.now(); else if (Date.now() - S.farmT >= FARM_MS) farmCollect(1); }
   // 網站成交：不跳字。貨架上那一格空出來、出貨箱多一個包裹（玩家在工坊附近時綁上氣球寄出去），錢的小牌亮 3 秒，手帳的「今天」記一筆
@@ -10783,6 +10811,7 @@ window.SlimeGame = {
     return S.papers.map((r, i) => { const s = paperSpec(r); return s && !(s.v === 'scrap' && r !== last) && { i, id: r.id, v: s.v, name: s.v === 'scrap' ? `${s.name} ${qState().notes.length}/3` : s.name, zone: s.zone || '', acc: s.col || '', gift: !!s.gift, torn: !!s.torn, gn: !!s.gn, t: r.t, isNew: r.t > S.jrSeen }; }).filter(Boolean).reverse(); },
   paperAt: i => { const r = S.papers[i], s = paperSpec(r); return s ? paperView(s, { flip: CLIP.flip, t: r.t }) : null; }, paperOf: id => PAPERS[id] ? paperView(PAPERS[id], { rev: 0, live: 1 }) : null, rcptView: d => paperView(rcptSpec(d), {}), clip: () => CLIP.i, hasPaper, postcardImg: z => postcardArt(z).img(), PAPERS,
   ZSK, skSvg, // 換區的地名字卡與手帳的旅行速寫（Inventory.tsx 的 Sketches、Paper.tsx 的 sketch）
+  teachWhy, teachHold, teachStep, get teachOn() { return TEACH_G.on; }, // F2 教學模式（public/game/teach.js）
 };
 
 /* ---------- 啟動 ---------- */
