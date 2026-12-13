@@ -56,6 +56,8 @@ jobs:
         run: |
           docker run -d --name slime -p 8080:8080 slime:ci
           for i in $(seq 1 20); do curl -fsS http://127.0.0.1:8080/health >/dev/null && break; sleep 1; done
+          # 上面的迴圈等不到也不會失敗：這裡確實要求 /health 回 200（之前被網站檔案接走、回 404 一直沒發現）
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/health)" = 200
           # 遊戲頁預先載入的 script 網址要帶 12 碼內容雜湊（app/page.tsx），玩家才會在部署後立刻拿到新版
           curl -fsS http://127.0.0.1:8080/ > index.out
           grep -q 'id="worldCv"' index.out

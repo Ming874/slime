@@ -19,7 +19,11 @@
 		format json
 	}
 
-	respond /health 200
+	# 健康檢查：要包在 handle 裡。Caddy 的指令順序是 handle 先於 respond，
+	# 單寫 respond /health 會先被下面網站檔案的 handle 接走、回 404 頁面
+	handle /health {
+		respond 200
+	}
 
 	# Next.js 的 /_next/static/ 檔名帶內容雜湊，可以快取一年；其他網站檔案（頁面、game.js 等）每次都向伺服器確認
 	# 是否有新版（有 ETag，沒變只回 304），部署後玩家立刻拿到新版；否則 Cloudflare 會把 .js／.css 快取 4 小時。
