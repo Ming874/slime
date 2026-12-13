@@ -954,12 +954,24 @@ function caveSurface() { return CV.c ? (CV.c.puddles && CV.c.puddles.some(p => M
 
 /* ---------- 每格畫面：圖層、霧、光、出口的亮光、音樂 ---------- */
 const CAVE_TC = new THREE.Color(), CAVE_TC2 = new THREE.Color();
+/* 洞深處沒有太陽的影子。不能用 W.sun.castShadow = false：three 會讓畫面上每個材質都換一套「沒有陰影」的著色器
+   （約 150 個，開機時要多編、第一次飛進洞深處也會卡一下）。改成把陰影貼圖清成「什麼都沒擋到」（和 three 每次畫陰影前清的顏色一樣）
+   然後停止更新：每個點都照得到太陽，看起來和關掉陰影一樣，陰影那一趟也省了。出洞深處就恢復每格更新 */
+const SHADOW_CLR = new THREE.Color();
+function sunShadowOff(off) {
+  const sh = W.sun.shadow;
+  if (!off) { sh.autoUpdate = true; return; }
+  if (!sh.map) return; // 陰影貼圖還沒建（開機時 taxiWarm 會先畫過，正常不會發生）：照常畫
+  const r = W.r, rt = r.getRenderTarget(), a = r.getClearAlpha(); r.getClearColor(SHADOW_CLR);
+  r.setRenderTarget(sh.map); r.setClearColor(0xffffff, 1); r.clear(); r.setRenderTarget(rt); r.setClearColor(SHADOW_CLR, a);
+  sh.autoUpdate = false; sh.needsUpdate = false;
+}
 function caveEnv(dt) {
   if (!CAVES.length || !P) return;
   // 主選單的環繞鏡頭不受玩家位置影響；順便記下「標題還在畫」與鏡頭的地面投影（天色跟著鏡頭），第一格先預熱開場會用到的著色器
   if (TITLE.on) {
     const cp = W.cam.position, e = INTRO.env || (INTRO.env = { x: 0, y: 0, z: 0, yaw: 0 }); INTRO.titleAt = performance.now(); e.x = cp.x; e.z = cp.z; e.y = H(cp.x, cp.z); IPV[5].set(0, 0, -1).applyQuaternion(W.cam.quaternion); e.yaw = Math.atan2(-IPV[5].x, -IPV[5].z); if (!INTRO.warm) introPrewarm();
-    if (CV.mode !== 'out') { CV.mode = 'out'; W.cam.layers.mask = 1; CAVES.forEach(o => { o.g.visible = true; }); } return;
+    if (CV.mode !== 'out') { CV.mode = 'out'; W.cam.layers.mask = 1; CAVES.forEach(o => { o.g.visible = true; }); if (W.sun && !LOW) sunShadowOff(false); } return;
   }
   // 開場：先算好穿越機這一格的位置，山洞的霧、光、圖層、曝光跟著它（R），玩家自己的山洞狀態（CV.c、CV.s、CV.dir）不動
   if (INTRO.on) introAdvance(dt);
@@ -974,7 +986,7 @@ function caveEnv(dt) {
   if (mode !== CV.mode || c !== CV.visC) { // 換到另一個洞但模式沒變（例如從一個洞的深處傳送到另一個洞的深處）也要重算
     CV.mode = mode; CV.visC = c; W.cam.layers.mask = mode === 'deep' ? 6 : mode === 'mouth' ? 3 : 1;
     CAVES.forEach(o => { o.g.visible = mode === 'out' || o === c; }); // 在洞裡（含洞口那段）只畫目前這個洞
-    if (W.sun && !LOW) W.sun.castShadow = mode !== 'deep';
+    if (W.sun && !LOW) sunShadowOff(mode === 'deep');
     W.cam.children.forEach(ch => ch.traverse(o => { o.layers.mask = 7; })); if (W.goo && W.goo.im) W.goo.im.layers.mask = 7;
   }
   // 手上的東西（第一人稱的手、拿出來的筆記本／手機／手帳）是之後才建的：在洞裡每隔幾格補上圖層，洞深處也看得到
@@ -1679,8 +1691,8 @@ function introStart(done) {
     if (I.t >= .35 && !I.skipped) I.skip = true;
   };
   ['keydown', 'pointerdown', 'touchstart'].forEach(k => addEventListener(k, I.onKey, { capture: true, passive: false }));
-  // 開機直接開始、著色器還沒預熱：在黑幕底下同步編譯（兩種陰影狀態），第一次進洞深處才不會卡一下
-  if (!st && I.warm < 2) { const m0 = cam.layers.mask, sh = W.sun && W.sun.castShadow; try { cam.layers.mask = 7; W.r.compile(W.scene, cam); if (!LOW && sh) { W.sun.castShadow = false; W.r.compile(W.scene, cam); } } catch (e) { } if (W.sun) W.sun.castShadow = sh; cam.layers.mask = m0; I.warm = 2; }
+  // 開機直接開始、著色器還沒預熱：在黑幕底下同步編譯，飛進洞裡才不會卡一下（洞深處不再關掉陰影，見 sunShadowOff：只要一種陰影狀態）
+  if (!st && I.warm < 2) { const m0 = cam.layers.mask; try { cam.layers.mask = 7; W.r.compile(W.scene, cam); } catch (e) { } cam.layers.mask = m0; I.warm = 2; }
   introSound(true); return true;
 }
 // 這一格的時間與位置（caveEnv 一開始就先算，霧、圖層才會和這一格的位置一致）
@@ -1749,11 +1761,11 @@ function introEnd() {
   I.v.c = null; I.R = null; I.fj = I.ff = null; W.camAway = false; cullChunks(P); VM.swing = Math.max(VM.swing || 0, .3);
   const done = I.done; I.done = null; if (done) done();
 }
-// 標題第一格先把著色器編好（compileAsync：不擋住畫面）：現在的陰影狀態＋洞深處關掉陰影的狀態；LOW 沒有陰影只要一種
+// 標題第一格先把著色器編好（compileAsync：不擋住畫面）。洞深處不再關掉陰影（sunShadowOff），所以只要編現在這一種陰影狀態
 function introPrewarm() {
   const I = INTRO; if (I.warm || !W.r || !W.r.compileAsync) return; I.warm = 1; const cam = W.cam; if (!VM.g) initViewModel(); // 手（蒙皮＋逐頂點粗糙度，只有它用的著色器）先建好一起編譯：開場結束手第一次出現時不卡
   const run = () => { const m0 = cam.layers.mask; try { cam.layers.mask = 7; return W.r.compileAsync(W.scene, cam); } catch (e) { return Promise.resolve(); } finally { cam.layers.mask = m0; } };
-  run().then(() => { const sh = W.sun && W.sun.castShadow; if (LOW || !sh || INTRO.on) return; W.sun.castShadow = false; try { return run(); } finally { W.sun.castShadow = sh; } }).then(() => { I.warm = 2; }, () => { I.warm = 2; });
+  run().then(() => { I.warm = 2; }, () => { I.warm = 2; });
 }
 // 聲音：小小的螺旋槳嗡嗡聲（速度越快音調越高）＋進出洞口的風切聲、穿雲的風聲
 function introSound(on) {

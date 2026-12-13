@@ -778,10 +778,15 @@ function signDeclutter() {
   L.sort((a, b) => a.d - b.d);
   for (const e of L) { const hide = !!e.u.occ || A.some(b => e.x0 < b.x1 && e.x1 > b.x0 && e.y0 < b.y1 && e.y1 > b.y0); e.u.hide = hide; if (!hide) A.push(e); }
 }
-// 射線比較花時間（工坊正前方 6 塊牌子一次做完約 1.8 ms）：每格只檢查一塊，輪流來，結果記在 u.occ 給 signDeclutter 用
+// 射線比較花時間（工坊正前方 6 塊牌子一次做完約 1.8 ms；慢的電腦一塊就要 1 ms 以上）：隔一格才檢查一塊，輪流來，結果記在 u.occ 給 signDeclutter 用。
+// 鏡頭和牌子都沒移動超過 8 cm 就沿用上次的結果（站著不動時完全不打射線；轉頭不影響擋不擋得到，射線的起點只看鏡頭位置）
 function signOccStep() {
+  if ((SDC.f = (SDC.f || 0) + 1) & 1) return;
   const L = SDC.list; if (!L.length) return; const e = L[SDC.i = ((SDC.i || 0) + 1) % L.length]; if (!e.s.parent) return;
-  e.s.getWorldPosition(SDC.v); e.u.occ = signHidden(e.s, SDC.v.distanceTo(W.cam.position));
+  e.s.getWorldPosition(SDC.v); const u = e.u, c = W.cam.position, k = u.occK || (u.occK = new Float64Array(6).fill(NaN));
+  if (Math.abs(c.x - k[0]) + Math.abs(c.y - k[1]) + Math.abs(c.z - k[2]) < .08 && Math.abs(SDC.v.x - k[3]) + Math.abs(SDC.v.y - k[4]) + Math.abs(SDC.v.z - k[5]) < .08) return;
+  k[0] = c.x; k[1] = c.y; k[2] = c.z; k[3] = SDC.v.x; k[4] = SDC.v.y; k[5] = SDC.v.z;
+  u.occ = signHidden(e.s, SDC.v.distanceTo(c));
 }
 
 /* ---------- 酥脆捏捏（裝飾桌／直播台的特寫用） ---------- */
@@ -1569,7 +1574,7 @@ function windMat(m, amp, noFlip = false, fade = null) {
    opt.lo：遠處改用的低面數幾何；opt.far：最遠繪製距離；opt.cell：區塊大小
    原本每種道具都以 120m 大區塊整塊繪製到 260m 外、且整塊都投射陰影，三角面高達百萬以上 */
 function scatter(geo, mat, list, shadow = true, opt = {}) {
-  if (!list || !list.length) return; const cell = opt.cell || (LOW ? 110 : 96), groups = new Map();
+  if (!list || !list.length) return; const cell = opt.cell || (LOW ? 110 : 160), groups = new Map();
   list.forEach(o => { const k = Math.floor(o.x / cell) + ',' + Math.floor(o.z / cell); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(o); });
   groups.forEach(l => {
     // 有 LOD 時：im 放遠景低面數版本，pair 放近景完整版本；每株依自己與玩家的距離分配到其中一個（逐株 LOD）
@@ -6714,7 +6719,7 @@ function titleStep(dt) {
   musicStep(dt);
   W.t += dt; W.wind.value = W.t; if (++W.cullN % 8 === 0 || W.cullN === 1) cullChunks(W.cam.position); slimeStep(dt, W.t); lineStep(dt); W.anim.forEach(f => f(dt, W.t)); envStep(dt);
   const a = W.t * .04; W.cam.position.set(Math.sin(a) * 30, 13 + Math.sin(W.t * .1) * 2, Math.cos(a) * 30); W.cam.lookAt(0, 2.5, 0);
-  W.r.render(W.scene, W.cam);
+  worldDraw(false); // 和遊戲中同一套畫法（慢的電腦陰影隔格重畫）
 }
 // 帳號（Google 登入）：改暱稱、登出、刪除我的資料；畫面上不顯示 email
 function renderAcct() { ui('pause'); } // 帳號區塊在暫停選單裡（components/stations/Pause.tsx）
@@ -10733,9 +10738,14 @@ const bgEvery = () => Math.max(2, Math.round(1 / 30 / BG.fdt));
 const BG_SH = 4; // 降頻時陰影貼圖每畫 4 次才更新一次（約每秒 7 次）：完全不更新的話，背後跳來跳去的史萊姆會把影子留在原地
 // 手機（LOW）本來就沒有陰影可以省：介面開著時世界畫布的解析度降一階（介面是 DOM，字照樣清楚）。在 render 之前換，換完馬上畫，不會閃一格空白
 function worldRes(calm) { const r = W.r, pr = DRS.base * DRS.k * (calm && LOW ? .85 : 1); if (r.getPixelRatio() !== pr) { r.setPixelRatio(pr); r.setSize(innerWidth, innerHeight, false); } }
+// 跑不到 48 FPS 的電腦：陰影貼圖隔一格才重畫（陰影那一趟約佔一格 CPU 的 1/5；影子慢一格、不會錯位，因為陰影的投影矩陣也是重畫那一格才換）。
+// 回到 62 FPS 以上才恢復每格重畫，不會在門檻上來回切換
 function worldDraw(calm) {
   const r = W.r, sm = r.shadowMap, au = sm.autoUpdate; worldRes(calm);
-  if (calm && au) { sm.autoUpdate = false; if (++BG.shN >= BG_SH) { BG.shN = 0; sm.needsUpdate = true; } } else BG.shN = 0; // 隧道深處（autoUpdate 已經關掉）不動
+  BG.shHalf = BG.shHalf ? BG.fdt > 1 / 62 : BG.fdt > 1 / 48;
+  if (calm && au) { sm.autoUpdate = false; if (++BG.shN >= BG_SH) { BG.shN = 0; sm.needsUpdate = true; } } // 隧道深處（autoUpdate 已經關掉）不動
+  else if (au && BG.shHalf) { BG.shN = 0; sm.autoUpdate = false; if ((BG.shA = !BG.shA)) sm.needsUpdate = true; }
+  else BG.shN = 0;
   r.render(W.scene, W.cam); sm.autoUpdate = au;
 }
 function loop(now) {
