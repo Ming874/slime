@@ -29,7 +29,7 @@ export type Game = {
   SP: Record<string, Species>; SPECIES: Species[]; ZONES: { id: string; name: string; acc: string }[]; RAR: ({ n: string; c: string } | null)[];
   UPS: Record<string, Up>; OWN: Record<string, Own>; PACKS: Record<string, { name: string; cost: number }>;
   DECO: Record<string, { n: string; c: string; pack: string; v: number }>; CUTS: Record<string, { n: string; col: string; desc: string; pm: number }>;
-  TOUCH: boolean; GRADES: Grade[]; GOAL: { species: number; fans: number; earned: number }; SHOP_UPS: Record<string, string[]>;
+  TOUCH: boolean; gfx?: () => { low: boolean; why: string; next: boolean; reload: boolean }; GRADES: Grade[]; GOAL: { species: number; fans: number; earned: number }; SHOP_UPS: Record<string, string[]>;
   QUEST: Record<string, { title: string; hint: string; from: string; need: number }>; WEEK_MS: number;
   fmt: (n: number) => string; cap: () => number; slots: () => number; upCost: (k: string) => number; effCrisp: (p: Product) => number;
   fair: (p: Partial<Product> & { sp: string }, ch: string) => number; rating: () => number; priceOf: (p: Product, ch: string) => number;

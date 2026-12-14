@@ -960,6 +960,7 @@ const CAVE_TC = new THREE.Color(), CAVE_TC2 = new THREE.Color();
 const SHADOW_CLR = new THREE.Color();
 function sunShadowOff(off) {
   const sh = W.sun.shadow;
+  if (typeof QL !== 'undefined' && QL.noShadow) off = true; // 畫質自動調整關掉了影子（game.js 的 applyQuality）：出洞深處也不恢復
   if (!off) { sh.autoUpdate = true; return; }
   if (!sh.map) return; // 陰影貼圖還沒建（開機時 taxiWarm 會先畫過，正常不會發生）：照常畫
   const r = W.r, rt = r.getRenderTarget(), a = r.getClearAlpha(); r.getClearColor(SHADOW_CLR);

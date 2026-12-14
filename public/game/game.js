@@ -28,7 +28,39 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t
 // TOUCH：目前是不是用觸控在玩。一開始用裝置特性猜，之後看實際的輸入切換（第一次摸螢幕就換成觸控介面、用滑鼠點一下換回鍵盤滑鼠）：
 // 平板開成電腦版網站、或網頁打開之後才切到手機模擬時，一開始會猜錯，搖桿與教學提示（不能寫 WASD）都要跟著改
 let TOUCH = matchMedia('(pointer:coarse)').matches || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
-const LOW = TOUCH || Math.min(screen.width, screen.height) < 700;
+/* ---------- 畫質（這台裝置）----------
+   LOW＝省電畫質：沒有陰影、不抗鋸齒、地面只留顏色、植被／粒子／模型面數減量、解析度上限較低、每秒最多畫 60 格。
+   世界是照它建的（面數、數量），開機時決定、玩到一半不能換；暫停選單換了要重新載入才套用。
+   原本只有觸控或小螢幕才是 LOW：學校的 Chromebook、內顯筆電、舊桌機照樣跑 2048 柔和陰影＋抗鋸齒＋完整地面，畫面卡到每秒不到 10 格。
+   怎麼決定（GFX.why 記原因，暫停選單的畫質列會顯示）：
+   1. 網址 ?gfx=low／high／auto（測試用，不記住）
+   2. 這台裝置上玩家在暫停選單選的（localStorage slime_gfx：auto／high／low）。畫質是裝置的事，不跟著雲端存檔走（S.quality 開機時跟著它）
+   3. 自動：觸控／小螢幕（手機、平板）、軟體繪圖（沒有顯示卡）、偏弱的顯示晶片（Intel HD／UHD 內顯、舊 AMD APU、入門獨顯、手機晶片）、
+      Chromebook、記憶體 ≤ 4 GB、CPU ≤ 2 核；或上次在這台玩的時候降到最低畫質、解析度降到底還是跑不動（slime_gfx_slow，qualityStep 記的）
+   「高」：不看顯示晶片與上次跑不動的紀錄。觸控、小螢幕照樣是 LOW（手機的記憶體與散熱撐不住完整的世界） */
+const GFX = (() => {
+  const ls = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, ok = v => v === 'auto' || v === 'high' || v === 'low';
+  let url = null; try { url = new URLSearchParams(location.search).get('gfx'); } catch (e) { }
+  const saved = ok(ls('slime_gfx')) ? ls('slime_gfx') : 'auto', pick = ok(url) ? url : saved;
+  // 顯示晶片的名字：另開一個用完就丟的 WebGL（遊戲的畫布還沒建）。要求「沒有效能問題」拿不到、一般的拿得到＝軟體繪圖
+  let gpu = '', soft = false;
+  try {
+    const cv = document.createElement('canvas'), get = o => cv.getContext('webgl2', o) || cv.getContext('webgl', o);
+    let gl = get({ failIfMajorPerformanceCaveat: true }); if (!gl) { gl = get({}); soft = !!gl; }
+    if (gl) { const e = gl.getExtension('WEBGL_debug_renderer_info'); gpu = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || ''); const lc = gl.getExtension('WEBGL_lose_context'); if (lc) lc.loseContext(); }
+  } catch (e) { }
+  const g = gpu.toLowerCase(), nav = navigator, mem = +nav.deviceMemory || 0, cpu = +nav.hardwareConcurrency || 0;
+  const weakGpu = soft || /swiftshader|llvmpipe|softpipe|lavapipe|software|basic render/.test(g) ? 'soft'
+    : (/intel/.test(g) && /\b(u?hd|gma)\b|bay ?trail|cherry ?view|apollo ?lake|gemini ?lake|jasper ?lake/.test(g) && !/iris|\barc\b|\bxe\b/.test(g))
+      || /radeon.*\b(r[2-7]|vega ?[3-8])\b/.test(g) || /geforce.*\b(gt ?[1-7][1-4]0m?|g ?[1-3]\d{2}m?|[6-9]\d{3}[a-z]*|[89][1-4]0mx?|mx ?1[1-3]0)\b/.test(g)
+      || /mali|adreno\D{0,8}[1-5]\d\d\b|powervr|videocore|tegra|vivante/.test(g) ? 'gpu' : '';
+  const weak = weakGpu || (/\bcros\b/i.test(nav.userAgent) ? 'cros' : '') || (mem && mem <= 4 ? 'mem' : '') || (cpu && cpu <= 2 ? 'cpu' : '') || (ls('slime_gfx_slow') ? 'slow' : '');
+  const small = Math.min(screen.width, screen.height) < 700;
+  const why = pick === 'low' ? 'pick' : TOUCH ? 'touch' : small ? 'small' : pick === 'auto' ? weak : '';
+  return { pick, saved, url: ok(url), gpu, weak, why, low: !!why, must: TOUCH || small }; // must：不管選什麼都是 LOW
+})();
+const LOW = GFX.low;
+if (GFX.why) console.info('省電畫質（LOW）：' + GFX.why + (GFX.gpu ? '｜' + GFX.gpu : ''));
 if (TOUCH) document.body.classList.add('touch');
 function setTouch(on) {
   on = !!on; if (on === TOUCH) return; TOUCH = on; document.body.classList.toggle('touch', on);
@@ -1153,11 +1185,15 @@ function G(x, z, yf) {
 /* 天空環境光（IBL）：用和天空相同的漸層＋太陽烘焙成 PMREM。
    原本開放世界用的是攝影棚式的暗色環境圖，金屬、水面、史萊姆反射出的是一片深藍黑色，與晴朗的天空不符。
    切換生態區時（天空顏色改變）重新烘焙，間隔至少 1.5 秒 */
+/* 環境光貼圖（PMREM）只在天色真的變了才重烘：重烘一次要畫 6 面再做十幾道模糊，量起來和畫一整格世界差不多（M6：CPU 2 ms＋GPU 1.3 ms；
+   慢的電腦一次幾十 ms，黃昏、黎明、換區時每 1.5 秒卡一下）。原本三個顏色的 8 位元色碼有任何一碼不同就重烘；
+   改成任一色版差超過 ENV_D 才重烘，而且至少隔 ENV_MS（省電畫質 4 秒、差 6/255；一般 1.5 秒、差 2/255）。反射本來就柔，慢一點看不出來 */
+const ENV_MS = LOW ? 4000 : 1500, ENV_D = LOW ? 6 / 255 : 2 / 255;
 function skyEnv(force) {
   const top = W.sky.material.uniforms.top.value, bot = W.sky.material.uniforms.bot.value, gnd = W.hemi.groundColor;
-  const sig = [top, bot, gnd].map(c => c.getHexString()).join('');
-  if (!force && (sig === W.envSig || performance.now() - (W.envT || 0) < 1500)) return;
-  W.envSig = sig; W.envT = performance.now();
+  const C = W.envC || (W.envC = [new THREE.Color(-1, -1, -1), new THREE.Color(), new THREE.Color()]), d = (a, b) => Math.max(Math.abs(a.r - b.r), Math.abs(a.g - b.g), Math.abs(a.b - b.b));
+  if (!force && (performance.now() - (W.envT || 0) < ENV_MS || Math.max(d(top, C[0]), d(bot, C[1]), d(gnd, C[2])) < ENV_D)) return;
+  C[0].copy(top); C[1].copy(bot); C[2].copy(gnd); W.envT = performance.now();
   if (!W.envScene) {
     W.pmrem = new THREE.PMREMGenerator(W.r); W.envScene = new THREE.Scene();
     W.envMat = new THREE.ShaderMaterial({
@@ -1183,9 +1219,10 @@ function initWorld() {
   const cv = $('#worldCv');
   try { W.r = new THREE.WebGLRenderer({ canvas: cv, antialias: !LOW, powerPreference: 'high-performance' }); } catch (e) { modal('<h2>無法啟動 3D</h2><p>你的瀏覽器或裝置不支援 WebGL，請改用較新的 Chrome、Edge 或 Safari。</p>'); return false; }
   W.r.localClippingEnabled = true; // 切片時史萊姆本體在切口處截斷（只有設了 clippingPlanes 的材質受影響）
-  DRS.base = Math.min(window.devicePixelRatio || 1, LOW ? 1.25 : 1.75); W.r.setPixelRatio(DRS.base); W.r.toneMapping = THREE.ACESFilmicToneMapping; W.r.toneMappingExposure = 1;
+  // 顯示晶片偏弱的電腦（不是手機）：解析度上限 1 倍；所有被判定偏弱的裝置從 0.8 倍起跳（跑得順，動態解析度幾秒後自己調回來），一開始就卡的那幾秒少一點
+  DRS.base = Math.min(window.devicePixelRatio || 1, LOW ? (GFX.weak && !TOUCH ? 1 : 1.25) : 1.75); if (GFX.weak && GFX.pick === 'auto') DRS.k = .8; W.r.setPixelRatio(DRS.base * DRS.k); W.r.toneMapping = THREE.ACESFilmicToneMapping; W.r.toneMappingExposure = 1;
   cv.addEventListener('webglcontextlost', () => { W.lost = true; toast('顯示資源被系統暫時回收，正在恢復畫面…'); });
-  cv.addEventListener('webglcontextrestored', () => { W.lost = false; try { W.envSig = ''; skyEnv(true); } catch (e) { } }); // 環境光貼圖要重新烘焙，否則反射一片黑
+  cv.addEventListener('webglcontextrestored', () => { W.lost = false; try { skyEnv(true); } catch (e) { } }); // 環境光貼圖要重新烘焙，否則反射一片黑
   if (!LOW) { W.r.shadowMap.enabled = true; W.r.shadowMap.type = THREE.PCFSoftShadowMap; }
   const sc = W.scene = new THREE.Scene(); sc.background = new THREE.Color('#cfe6dc'); sc.fog = new THREE.Fog('#cfe6dc', 70, LOW ? 170 : 260);
   W.cam = new THREE.PerspectiveCamera(72, 1, .08, 700); W.cam.rotation.order = 'YXZ';
@@ -1200,6 +1237,7 @@ function initWorld() {
   })); W.sky.renderOrder = -1; sc.add(W.sky);
   buildTerrain(); buildCaves(); terrainCuts(); buildWater(); buildProps(); buildLandmarks(); buildRegions(); buildFauna(); buildWorkshop(); buildCity(); buildTunnel(); buildVolcanoFx(); buildGates(); buildPuzzles(); restoreCards(); gnBuild(); buildParticles(); buildClouds();
   W.goo = makeGoo(sc); skyEnv(true);
+  S.quality = GFX.pick; // 畫質跟著這台裝置（見 GFX），不跟著存檔
   initPlayer(); spawnAllSlimes(); resizeWorld(); bindInput(); applyQuality(true); taxiWarm(); W.ready = true; return true;
 }
 /* ---------- 小徑：烘焙成遮罩（地表著色、道具避讓、腳步聲共用） ---------- */
@@ -5091,8 +5129,9 @@ function waypointStep() {
   let ty = o && o.track !== 'slime' && o.y != null ? o.y : null; // 第 5 堂空島：目標在島上時給高度（星標不畫到地面去）
   if (o && o.track === 'slime') { let bd = 1e9; W.slimes.forEach(s => { if (s.cool > 0 || !!s.sky !== ISLE.on) return; const d = Math.hypot(s.x - P.x, s.z - P.z); if (d < bd) { bd = d; tx = s.x; tz = s.z; ty = s.sky ? s.m.position.y : null; } }); }
   else if (o && o.x != null) { tx = o.x; tz = o.z; }
-  if (tx == null || GUI.kind || TITLE.on || CV.c || inCity(tx) !== inCity()) { el.hidden = true; return; }
-  const dist = Math.hypot(tx - P.x, tz - P.z); if (dist < WP_HIDE) { el.hidden = true; return; }
+  // 每格都會走到這裡：值沒變就不寫回 DOM（同樣的值照樣會讓瀏覽器重算這個元素的樣式）
+  if (tx == null || GUI.kind || TITLE.on || CV.c || inCity(tx) !== inCity()) { if (!el.hidden) el.hidden = true; return; }
+  const dist = Math.hypot(tx - P.x, tz - P.z); if (dist < WP_HIDE) { if (!el.hidden) el.hidden = true; return; }
   WPV.set(tx, ty != null ? ty + 1.8 : G(tx, tz) + 1.8, tz).project(W.cam);
   const vw = innerWidth, vh = innerHeight, behind = WPV.z > 1; let sx = (WPV.x * .5 + .5) * vw, sy = (-WPV.y * .5 + .5) * vh;
   if (behind) { sx = vw - sx; sy = vh - sy; }
@@ -5103,9 +5142,10 @@ function waypointStep() {
     const kx = (vw / 2 - mx) / Math.max(Math.abs(dx), 1e-6), ky = (dy < 0 ? cy - mt : vh - mb - cy) / Math.max(Math.abs(dy), 1e-6), k = Math.min(kx, ky);
     sx = cx + dx * k; sy = cy + dy * k; ang = Math.atan2(dy, dx) * 180 / Math.PI + 90;
   }
-  el.hidden = false; el.classList.toggle('off', off); el.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px)`; el.style.setProperty('--wpc', o.c || '#fde047');
+  if (el.hidden) el.hidden = false; if (el._off !== off) { el._off = off; el.classList.toggle('off', off); }
+  const tf = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px)`, pc = o.c || '#fde047'; if (el._tf !== tf) { el._tf = tf; el.style.transform = tf; } if (el._pc !== pc) { el._pc = pc; el.style.setProperty('--wpc', pc); }
   const txt = dist >= 1000 ? (dist / 1000).toFixed(1) + 'km' : Math.round(dist) + 'm'; if (el.dataset.t !== txt) { el.dataset.t = txt; el.querySelector('b').textContent = txt; }
-  if (off) el.querySelector('.wpa').style.transform = `translate(-50%,-50%) rotate(${ang.toFixed(0)}deg) translateY(-25px)`;
+  if (off) { const a = el.querySelector('.wpa'), at = `translate(-50%,-50%) rotate(${ang.toFixed(0)}deg) translateY(-25px)`; if (a._tf !== at) { a._tf = at; a.style.transform = at; } }
 }
 let cmpSig = '';
 /* 時鐘：一條「一天」的軌道（白天 5、黃昏 1、夜晚 3、黎明 1 分鐘，依長度上色），太陽／月亮沿著軌道走，
@@ -5144,9 +5184,13 @@ function clockLayout(el) {
   for (const t of tries) if (!hit(put(t))) return;
   put({ sm: 1, left: (cmp.left + cmp.width / 2) + 'px', top: below + 'px', transform: 'translateX(-50%)' }); // 都擠不下（很窄的直向手機）：放指南針下方
 }
+// 寬度記在 cmpW（ResizeObserver 更新）：每格讀 clientWidth 會在 HUD 剛改過的時候逼瀏覽器當場重排版面（慢的電腦一次好幾 ms）。
+// 簽名裡的朝向換算成「刻度移動幾個像素」：轉頭不到 1 像素就不重組整條指南針（原本 0.001 弧度就重組，轉頭時每格都在重建 70 幾個元素）
+let cmpW = 0;
 function renderCompass() {
-  const el = $('#cmpStrip'), w = el.clientWidth || 300, range = Math.PI * .8, items = [], o0 = W.obj, biz = bizWait();
-  const sig = `${P.yaw.toFixed(3)}|${Math.round(P.x * 2)}|${Math.round(P.z * 2)}|${w}|${o0 && o0.x}|${o0 && o0.z}|${S.zones.length}|${biz}`; if (sig === cmpSig) return; cmpSig = sig;
+  const el = $('#cmpStrip'); if (!el._ro && window.ResizeObserver) { el._ro = new ResizeObserver(() => { cmpW = el.clientWidth; }); el._ro.observe(el); cmpW = el.clientWidth; }
+  const w = (el._ro ? cmpW : el.clientWidth) || 300, range = Math.PI * .8, items = [], o0 = W.obj, biz = bizWait();
+  const sig = `${Math.round(P.yaw / range * w)}|${Math.round(P.x * 2)}|${Math.round(P.z * 2)}|${w}|${o0 && o0.x}|${o0 && o0.z}|${S.zones.length}|${biz}`; if (sig === cmpSig) return; cmpSig = sig;
   const put = (ang, html, cls, color) => { let r = Math.atan2(Math.sin(ang - P.yaw), Math.cos(ang - P.yaw)); if (Math.abs(r) > range / 2) return; items.push(`<span class="cmk ${cls}" style="left:${(.5 - r / range) * w}px;${color ? '--pc:' + color : ''}">${html}</span>`); };
   // 方位：北（紅字）、東西南、四個斜向；刻度每 5 度一格，每 15 度長一點
   [['北', 0, ' n'], ['西', Math.PI / 2, ''], ['南', Math.PI, ''], ['東', -Math.PI / 2, '']].forEach(([n, a, c]) => put(a, n, 'dir' + c));
@@ -5164,7 +5208,7 @@ function renderCompass() {
   }
   el.innerHTML = items.join('');
   const deg = Math.round(((-P.yaw * 180 / Math.PI) % 360 + 360) % 360) % 360, dn = ['北', '東北', '東', '東南', '南', '西南', '西', '西北'][Math.round(deg / 45) % 8];
-  const dg = $('#cmpDeg'); if (dg) dg.textContent = `${dn} ${String(deg).padStart(3, '0')}°`;
+  const dg = $('#cmpDeg'), dt = `${dn} ${String(deg).padStart(3, '0')}°`; if (dg && dg._t !== dt) { dg._t = dt; dg.textContent = dt; }
 }
 /* ---------- 經驗值與等級（與粉絲無關） ---------- */
 const XP_LV = [0, 20, 50, 100, 180, 300, 480, 720, 1050, 1500, 2100];   // XP_LV[n-1]：到達 Lv n 所需的累計經驗；Lv 1 起算、最高 Lv 11（存檔只存經驗、等級每次重算，舊存檔門檻不變）
@@ -6569,7 +6613,8 @@ document.addEventListener('click', e => {
     case 'avatar': setAvatar(k); break;
     case 'pickSave': TITLE.pg = ''; switchSave(+k); break;
     case 'delSave': if (+k) tPage('del', +k); break; // 主選單的紙翻到「撕掉這個存檔？」（打勾＋蓋章）
-    case 'quality': if (['auto', 'high', 'low'].includes(k)) { S.quality = k; applyQuality(true); save(); ui('pause'); toast('畫質：' + { auto: '自動', high: '高', low: '低' }[k]); } break;
+    case 'quality': if (['auto', 'high', 'low'].includes(k)) { S.quality = k; gfxSet(k); applyQuality(true); save(); ui('pause'); toast('畫質：' + { auto: '自動', high: '高', low: '低' }[k] + (gfxInfo().reload ? '（重新載入後套用）' : '')); } break;
+    case 'gfxReload': gfxReload(); break;
     case 'sens': S.sens = (S.sens + 1) % 3; renderTop(); save(); break;
     case 'help': nbPage('help'); break; // 操作說明＝筆記本第 1 頁的手繪鍵位圖（主選單：釘在選單欄上的那張紙）
     case 'teach': if (window.TEACH) TEACH.toggle(); break; // 筆記本的「教學模式」＝按 F2（觸控也能開；public/game/teach.js）
@@ -10415,14 +10460,14 @@ function ringBeat() {
 function ringPulse(k) { const r = $('#ring'); if (!r) return; r.classList.remove('hit', 'perf', 'cool'); void r.offsetWidth; r.classList.add(k); r._sig = ''; }
 
 /* ---------- 動態解析度：掉幀時自動降低渲染解析度，穩定後再慢慢調回（弱顯卡／手機不再卡頓） ---------- */
-const DRS = { base: 1, k: 1, acc: 0, n: 0, good: 0, bad: 0, wait: 5, skip: 4 };
+const DRS = { base: 1, k: 1, min: LOW ? .5 : .55, acc: 0, n: 0, good: 0, bad: 0, wait: 5, skip: 4 };
 function drsStep(dt) {
   if (!W.r || document.hidden) return;
   if (DRS.skip > 0) { DRS.skip -= dt; return; } // 剛載入時著色器編譯會造成短暫卡頓，不列入計算
   DRS.acc += dt; DRS.n++; if (DRS.acc < 1) return;
   const ms = DRS.acc / DRS.n * 1000; DRS.acc = 0; DRS.n = 0; let k = DRS.k;
   // 連續 2 秒掉幀才降解析度（單次卡頓不算）；恢復等待時間上限 20 秒
-  if (ms > 25 && k > .55) { if (++DRS.bad >= 2) { DRS.bad = 0; k = Math.max(.55, k * .85); DRS.good = 0; DRS.wait = Math.min(20, DRS.wait * 1.3); } }
+  if (ms > 25 && k > DRS.min) { if (++DRS.bad >= 2) { DRS.bad = 0; k = Math.max(DRS.min, k * .85); DRS.good = 0; DRS.wait = Math.min(20, DRS.wait * 1.3); } }
   else if (ms < 18.5 && k < 1) { DRS.bad = 0; if (++DRS.good >= DRS.wait) { DRS.good = 0; k = Math.min(1, k * 1.1); } }
   else { DRS.good = 0; DRS.bad = 0; }
   if (k !== DRS.k) { DRS.k = k; W.r.setPixelRatio(DRS.base * k); W.r.setSize(innerWidth, innerHeight, false); }
@@ -10462,7 +10507,8 @@ const SH_EXT = 34, SH_RES = 2048, shC = new THREE.Vector3();
 function envStep(dt) {
   if (W.bumpU && W.bumpU.value.z > 0) W.bumpU.value.z = Math.max(0, W.bumpU.value.z - dt * .9);
   const EP = (INTRO.on || TITLE.on) && INTRO.env || P, w = biomeW(EP.x, EP.z), [fog, top, sun, hs, hg] = ENVC.map(c => c.setRGB(0, 0, 0)); // 標題與開場：天色、陰影跟著鏡頭（caves.js 的 INTRO.env）
-  BIOMES.forEach((b, i) => { const Z = ZONE3D[b]; fog.add(tmpC.set(Z.fog).multiplyScalar(w[i])); top.add(tmpC.set(Z.top).multiplyScalar(w[i])); sun.add(tmpC.set(Z.sun).multiplyScalar(w[i])); hs.add(tmpC.set(Z.hemiS).multiplyScalar(w[i])); hg.add(tmpC.set(Z.hemiG).multiplyScalar(w[i])); });
+  BIOMES.forEach((b, i) => { const Z = ZONE3D[b], c = Z._c || (Z._c = ['fog', 'top', 'sun', 'hemiS', 'hemiG'].map(k => new THREE.Color(Z[k]))); // 色碼字串先轉好（原本每格解析 20 個字串）
+    if (!(w[i] > 0)) return; fog.add(tmpC.copy(c[0]).multiplyScalar(w[i])); top.add(tmpC.copy(c[1]).multiplyScalar(w[i])); sun.add(tmpC.copy(c[2]).multiplyScalar(w[i])); hs.add(tmpC.copy(c[3]).multiplyScalar(w[i])); hg.add(tmpC.copy(c[4]).multiplyScalar(w[i])); });
   dnUpdate(); const nN = DN.night;
   fog.lerp(DNC.duskFog, DN.dusk * .55).lerp(DNC.dawnFog, DN.dawn * .45).lerp(DNC.fog, nN * .9); top.lerp(DNC.duskTop, DN.dusk * .6).lerp(DNC.dawnTop, DN.dawn * .5).lerp(DNC.top, nN * .95);
   sun.lerp(DNC.duskSun, (DN.dusk + DN.dawn) * .7).lerp(DNC.sun, nN); hs.lerp(DNC.hs, nN * .85); hg.lerp(DNC.hg, nN * .8);
@@ -10682,18 +10728,41 @@ function breathStep(dt, emit, vis) {
   m.visible = alive > 0; if (alive) { m.position.copy(cp); m.instanceMatrix.needsUpdate = true; }
 }
 /* 畫質：自動／高／低。自動時 FPS 連續 5 秒低於 28 就依序關掉粒子、減少遠景植被、縮短霧距並簡化地面細節（解析度原本就會自動調整）；選「低」直接到最低一級 */
-const QL = { lvl: 0, lowT: 0, frames: 0, acc: 0, noParts: false };
+/* 畫質自動調整（玩到一半，不必重新載入就能換的部分）：lvl 1 關閉飄浮粒子、2 減少遠景植被、3 縮短可視距離＋地面簡化、
+   4 關掉太陽的影子（只有不是 LOW 的才有影子：清空陰影貼圖、停止更新，同 caves.js 的 sunShadowOff，不改 castShadow，著色器不用重編）。
+   降到 4 級、動態解析度也降到底，還是連續 8 秒跑不到 20 FPS：記在這台裝置（slime_gfx_slow），下次開啟直接用省電畫質（LOW，世界的面數與數量都減少），
+   跳一次小提示（暫停選單的畫質列有「現在重新載入」）。玩家在暫停選單自己選過畫質就清掉這個紀錄 */
+const QL = { lvl: 0, lowT: 0, frames: 0, acc: 0, noParts: false, noShadow: false, slowT: 0, max: LOW ? 3 : 4 };
 function applyQuality(reset) {
-  if (reset) QL.lvl = S.quality === 'low' ? 3 : 0;
+  if (reset) QL.lvl = S.quality === 'low' ? QL.max : 0;
   QL.noParts = QL.lvl >= 1; W.vegFar = QL.lvl >= 2 ? .6 : 1;
   if (W.scene && W.scene.fog) W.scene.fog.far = (LOW ? 170 : 260) * (QL.lvl >= 3 ? .75 : 1);
   terrainHQ(!LOW && QL.lvl < 3);
+  const ns = !LOW && QL.lvl >= 4; if (ns !== QL.noShadow && W.sun && W.sun.shadow) { QL.noShadow = ns; sunShadowOff(ns || (typeof CV !== 'undefined' && CV.mode === 'deep')); } // 改回來的時候人在洞深處：照樣不更新
 }
 function qualityStep(dt) {
   QL.frames++; QL.acc += dt; if (QL.acc < 1) return; const fps = QL.frames / QL.acc; QL.frames = 0; QL.acc = 0;
   if (S.quality !== 'auto') return;
-  if (fps < 28) { if (++QL.lowT >= 5 && QL.lvl < 3) { QL.lvl++; QL.lowT = 0; applyQuality(); console.info('畫面有點卡，自動降低畫質：' + ['', '關閉飄浮粒子', '減少遠景植被', '縮短可視距離、簡化地面'][QL.lvl]); } } else QL.lowT = 0; // 不跳字：和動態解析度一樣安靜地調
+  if (fps < 28) { if (++QL.lowT >= 5 && QL.lvl < QL.max) { QL.lvl++; QL.lowT = 0; applyQuality(); console.info('畫面有點卡，自動降低畫質：' + ['', '關閉飄浮粒子', '減少遠景植被', '縮短可視距離、簡化地面', '關掉影子'][QL.lvl]); } } else QL.lowT = 0; // 不跳字：和動態解析度一樣安靜地調
+  // 已經降到底還是很卡：記下來，下次開啟用省電畫質
+  // 只算玩家正在玩的時候（視窗在前景、有焦點）：視窗被蓋住、縮到角落時瀏覽器會降低每秒格數，不能當成電腦跑不動
+  if (!LOW && !GFX.url && !QL.slowSaved && QL.lvl >= QL.max && DRS.k <= DRS.min + .01 && fps < 20 && document.visibilityState === 'visible' && document.hasFocus()) {
+    if (++QL.slowT >= 8) { QL.slowSaved = true; try { localStorage.setItem('slime_gfx_slow', String(Date.now())); } catch (e) { } toast('這台電腦跑得比較吃力：下次開啟會自動換成省電畫質（暫停選單的「畫質」可以馬上套用或改回來）'); ui('pause'); }
+  } else QL.slowT = 0; // 要連續 8 秒
 }
+/* 暫停選單的畫質列：選的是「這台裝置」的畫質（localStorage slime_gfx）。LOW 要重新載入才會變（世界是照它建的）：
+   gfxNext()＝照現在的選擇，重新載入後是不是 LOW；和現在不一樣，畫質列就顯示「重新載入後套用」與「現在重新載入」 */
+function gfxSet(k) {
+  try { localStorage.setItem('slime_gfx', k); localStorage.removeItem('slime_gfx_slow'); } catch (e) { }
+  GFX.saved = k; QL.slowSaved = false; QL.slowT = 0;
+}
+function gfxNext() {
+  let slow = false; try { slow = !!localStorage.getItem('slime_gfx_slow'); } catch (e) { }
+  const k = GFX.saved; return k === 'low' || GFX.must || (k === 'auto' && !!((GFX.weak && GFX.weak !== 'slow') || slow));
+}
+const GFX_WHY = { pick: '你選了「低」', touch: '觸控裝置', small: '小螢幕', soft: '沒有顯示卡（軟體繪圖）', gpu: '顯示晶片較弱', cros: 'Chromebook', mem: '記憶體較少', cpu: 'CPU 核心較少', slow: '上次玩的時候跑不太動' };
+function gfxInfo() { const next = gfxNext(); return { low: LOW, why: LOW ? GFX_WHY[GFX.why] || '' : '', next, reload: next !== LOW && !GFX.url }; }
+function gfxReload() { save(); try { sessionStorage.setItem('squish_autostart', '1'); } catch (e) { } location.reload(); }
 /* ---------- 世界的一格（設計分析 5.1）：玩家這一邊（simMove／simAim）與世界自己會動的（showStep）分開，最後 worldDraw 畫出來 ----------
    介面開著時只停「玩家的輸入」：不能走、準心不對準、不能按住連續捏、站上舞台不會自動開播、雪原體溫不倒數；身體照樣落地（開介面時剛好在跳，不會停在半空）。
    世界永遠照跑：天色與日夜、音樂、史萊姆、各區動畫（W.anim／regionStep）、鏡頭（推近工作站、收回）、手與手上的道具、別的玩家、送貨與修繕、計程車。
@@ -10748,7 +10817,11 @@ function worldDraw(calm) {
   else BG.shN = 0;
   r.render(W.scene, W.cam); sm.autoUpdate = au;
 }
+// 省電畫質（LOW）每秒最多畫 60 格：120 Hz 的手機原本每秒畫 120 格，GPU 多做一倍的工、發熱降頻之後反而更卡。
+// CAP.next＝下一格最早什麼時候畫（容許提早 2 ms）；落後太多不補畫（最多從現在往回算一格），90／144 Hz 的螢幕也是平均每秒 60 格
+const CAP = { next: 0, ms: 1000 / 60 };
 function loop(now) {
+  if (LOW) { if (now < CAP.next - 2) { requestAnimationFrame(loop); return; } CAP.next = Math.max(CAP.next + CAP.ms, now - CAP.ms); }
   if (TEACH_G.on) { lastT = now; requestAnimationFrame(loop); return; } // F2 教學模式：世界停住（見 teachHold）
   const dt = clamp((now - lastT) / 1000, 0, .1); lastT = Math.max(lastT, now);
   if (S.up.farm > 0) { if (!S.farmT) S.farmT = Date.now(); else if (Date.now() - S.farmT >= FARM_MS) farmCollect(1); }
@@ -10822,6 +10895,7 @@ window.SlimeGame = {
   paperAt: i => { const r = S.papers[i], s = paperSpec(r); return s ? paperView(s, { flip: CLIP.flip, t: r.t }) : null; }, paperOf: id => PAPERS[id] ? paperView(PAPERS[id], { rev: 0, live: 1 }) : null, rcptView: d => paperView(rcptSpec(d), {}), clip: () => CLIP.i, hasPaper, postcardImg: z => postcardArt(z).img(), PAPERS,
   ZSK, skSvg, // 換區的地名字卡與手帳的旅行速寫（Inventory.tsx 的 Sketches、Paper.tsx 的 sketch）
   teachWhy, teachHold, teachStep, get teachOn() { return TEACH_G.on; }, // F2 教學模式（public/game/teach.js）
+  gfx: () => gfxInfo(), // 暫停選單畫質列底下的說明：現在是不是省電畫質、為什麼、要不要重新載入才套用（見 GFX、gfxNext）
 };
 
 /* ---------- 啟動 ---------- */
@@ -10832,7 +10906,8 @@ addEventListener('beforeunload', save); addEventListener('pagehide', () => { sav
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); save(); cloud('leave'); return; }
-  if (!hiddenAt) return; bizPause(Date.now() - hiddenAt); const el = Math.min((Date.now() - hiddenAt) / 1000, 1800); hiddenAt = 0; // 切到別的分頁：小店與企業的期限也暫停 lastT = performance.now(); DRS.skip = 2; DRS.acc = DRS.n = 0; if (el < 8 || !S.web.length) return;
+  if (!hiddenAt) return; bizPause(Date.now() - hiddenAt); const el = Math.min((Date.now() - hiddenAt) / 1000, 1800); hiddenAt = 0; // 切到別的分頁：小店與企業的期限也暫停
+  lastT = performance.now(); DRS.skip = 2; DRS.acc = DRS.n = 0; QL.frames = QL.acc = 0; QL.slowT = 0; if (el < 8 || !S.web.length) return; // 回來的第一秒不算進掉幀（原本這幾句寫在上一行的註解裡，沒有執行）
   let gain = 0, n = 0; for (let i = 0; i < Math.floor(el / 4) && S.web.length; i++) { const r = webTick(); if (r) { gain += r.price; n++; } }
   if (n) { note('webAway', `離開的時候，網站賣出 ${n} 件，+${fmt(gain)}`, { n, inc: gain }); S.out = Math.min(99, (S.out || 0) + n); parcelSync(); sfx.coin(); renderTop(); renderHotbar(); }
 });

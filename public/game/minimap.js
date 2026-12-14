@@ -163,7 +163,7 @@ function mmWatch() {
 }
 // 小地圖的大小跟著 CSS（#mmap 的 --mm），畫布照裝置像素（最多 2 倍）
 function mmSize() {
-  if (!MM.cv) return; const css = Math.round(MM.cv.parentNode.clientWidth || 160), dpr = Math.min(2, devicePixelRatio || 1), D = Math.max(64, Math.round(css * dpr));
+  if (!MM.cv) return; const css = Math.round(MM.cv.parentNode.clientWidth || 160), dpr = Math.min(typeof LOW !== 'undefined' && LOW ? 1.5 : 2, devicePixelRatio || 1), D = Math.max(64, Math.round(css * dpr));
   if (D !== MM.D) { MM.D = D; MM.css = css; MM.cv.width = MM.cv.height = D; MM.icons = {}; MM.sig = ''; }
 }
 
@@ -290,6 +290,8 @@ function mmShow() {
 }
 function mmFrame() {
   requestAnimationFrame(mmFrame);
+  // 省電畫質（game.js 的 LOW）：小地圖隔一格才看要不要重畫（每秒最多 30 次；走路時原本幾乎每格都在重畫整張旋轉的地圖）
+  if (typeof LOW !== 'undefined' && LOW && (MM.fr = (MM.fr || 0) + 1) & 1) return;
   const t0 = performance.now();
   try { mmTick(); } catch (e) { if (MM.err++ < 3) console.error('小地圖', e); }
   const ms = performance.now() - t0; MM.ms = ms; if (MM.on) { MM.msSum += ms; MM.msN++; if (ms > MM.msMax) MM.msMax = ms; }

@@ -167,6 +167,11 @@
 .rx-pause .rx-qual button.on{color:var(--ink)}
 .rx-pause .rx-qual button.on::before{content:"";position:absolute;inset:2px 0;border:2px solid var(--pen);border-radius:50% 46% 52% 48%/55% 50% 50% 45%;transform:rotate(-4deg);pointer-events:none}
 .rx-pause .rx-qual button:hover{color:var(--ink);background:#fde04740}
+/* 畫質列底下的一行說明（省電畫質的原因、重新載入後套用） */
+.rx-pause .rx-gfx{min-height:0;margin-top:-4px;padding-top:0;flex-wrap:wrap;gap:4px 8px}
+.rx-pause .rx-gfx small{flex:1 1 12em}
+.rx-pause .rx-gfx button{flex:none;padding:4px 6px;border:0;border-radius:6px;background:transparent;color:var(--pen);font:700 16px/1.2 var(--hand,serif);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.rx-pause .rx-gfx button:hover{background:#fde04740}
 .rx-pause .rx-credits{margin:4px 0 0 4px;font-size:12px;line-height:1.5;color:var(--ink2)}
 .rx-pause .rx-credits a{color:inherit}
 /* 頁尾：紅筆寫的「回主選單」、自動儲存的說明與連結 */

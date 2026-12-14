@@ -106,6 +106,11 @@ export default function Pause() {
           <div className="rx-qual nb-row" role="group" aria-label="畫質"><b>畫質</b>{(['auto', 'high', 'low'] as const).map((k) => (
             <button key={k} type="button" data-act="quality" data-k={k} className={q === k ? 'on' : ''} aria-pressed={q === k}>{{ auto: '自動', high: '高', low: '低' }[k]}</button>
           ))}</div>
+          {(() => { /* 畫質是這台裝置的（game.js 的 GFX）：省電畫質（LOW）的原因；換了要重新載入才套用（世界照畫質建，玩到一半不能換） */
+            const gi = g.gfx?.(); if (!gi) return null;
+            return <div className="nb-row rx-gfx"><small>{gi.reload ? (gi.next ? '重新載入後換成省電畫質' : '重新載入後換成完整畫質') : gi.low ? `目前是省電畫質${gi.why ? `（${gi.why}）` : ''}` : '目前是完整畫質，太卡會自動調低'}</small>
+              {gi.reload && <button type="button" data-act="gfxReload">現在重新載入</button>}</div>;
+          })()}
           {(() => { /* 第 5 堂空島：弓的輔助瞄準（public/game/sky-bow.js 的 ui.aim；買了弓才有這一列；自動＝手機大、桌機小） */
             const a = g.isleUi?.('bow:aim') as { v: number; auto: string; opts: [number, string][] } | null | undefined;
             return a ? <div className="rx-qual nb-row" role="group" aria-label="弓的輔助瞄準" style={{ flexWrap: 'wrap' }}><b>輔助瞄準</b>{a.opts.map(([v, t]) => (
