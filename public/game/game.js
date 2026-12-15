@@ -10823,6 +10823,7 @@ function worldDraw(calm) {
   if (calm && au) { sm.autoUpdate = false; if (++BG.shN >= BG_SH) { BG.shN = 0; sm.needsUpdate = true; } } // 隧道深處（autoUpdate 已經關掉）不動
   else if (au && BG.shHalf) { BG.shN = 0; sm.autoUpdate = false; if ((BG.shA = !BG.shA)) sm.needsUpdate = true; }
   else BG.shN = 0;
+  if (typeof cabMirrorDraw === 'function') cabMirrorDraw(BG.fdt); // 計程車的後照鏡（taxi-cab.js）：坐在車上才照出車後面（畫在主畫面之前），下車就藏起鏡面
   r.render(W.scene, W.cam); sm.autoUpdate = au;
 }
 // 省電畫質（LOW）每秒最多畫 60 格：120 Hz 的手機原本每秒畫 120 格，GPU 多做一倍的工、發熱降頻之後反而更卡。

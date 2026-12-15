@@ -81,6 +81,7 @@
         shadows: r ? (r.shadowMap.enabled && W.sun && W.sun.castShadow ? (W.sun.shadow.mapSize.x + 'px') : '關') : '', autoLevel: typeof QL !== 'undefined' ? QL.lvl : null, antialias: r ? !!r.getContextAttributes().antialias : null,
       },
       device: { cores: navigator.hardwareConcurrency || 0, memGB: navigator.deviceMemory || null, heapMB: mem ? Math.round(mem.usedJSHeapSize / 1048576) : null, heapLimitMB: mem ? Math.round(mem.jsHeapSizeLimit / 1048576) : null, ua: navigator.userAgent },
+      mirror: typeof cabMirrorInfo === 'function' ? cabMirrorInfo() : null, // 計程車後照鏡（taxi-cab.js）：模式、每次多花幾 ms、小圖大小
       long10s: { n: PH.long.length, max: PH.long.length ? Math.round(Math.max(...PH.long.map(l => l[1]))) : 0 },
       where: typeof P !== 'undefined' && P ? { x: Math.round(P.x), y: Math.round(P.y), z: Math.round(P.z), zone: typeof W !== 'undefined' ? W.zoneNow : '' } : null,
     };
@@ -98,6 +99,7 @@
       `<div class="ap-h">畫質</div>` + row('畫布', Q.size + `（倍率 ${Q.pixelRatio}，動態 ${Q.drs}）`, Q.drs != null && Q.drs < .8) +
       row('省電畫質', Q.low ? '開' + (Q.lowWhy ? `（${Q.lowWhy}）` : '') : '關') + row('陰影', Q.shadows) + row('自動降畫質', Q.autoLevel ? '第 ' + Q.autoLevel + ' 級' : '沒有') + row('抗鋸齒', Q.antialias ? '開' : '關') +
       `<div class="ap-h">其他</div>` + row('CPU 核心／記憶體', s.device.cores + ' 核' + (s.device.memGB ? ' / ' + s.device.memGB + ' GB' : '')) + (s.device.heapMB != null ? row('JS 記憶體', s.device.heapMB + ' MB') : '') +
+      (s.mirror && s.mirror.mode !== '—' ? row('後照鏡', { real: '真的反射', lite: '省電反射', fake: '替代畫法' }[s.mirror.mode] + (s.mirror.mode !== 'fake' ? `（${s.mirror.ms} ms，${s.mirror.rt}）` : '')) : '') +
       row('10 秒內長卡頓', s.long10s.n ? s.long10s.n + ' 次（最久 ' + s.long10s.max + ' ms）' : '沒有', s.long10s.n > 0);
   }
 

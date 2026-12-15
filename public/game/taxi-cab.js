@@ -164,8 +164,9 @@ function cabInnerBuild() {
   P(A, BX(1.5, .02, 1.6), '#efe8d8', M4(-.25, 1.655, 0)); [.12, -.62].forEach(x => P(A, BX(.012, .004, 1.46), '#ddd5c3', M4(x, 1.6435, 0))); // 車頂內襯＋兩道接縫
   P(A, RB(.21, .02, .13, .008), '#d9d0bd', M4(-.35, 1.641, 0)); P(GL, RB(.15, .012, .085, .005), '#fff1c2', M4(-.35, 1.632, 0)); // 車頂燈
   P(A, RB(.12, .03, .2, .01), '#d9d0bd', M4(.4, 1.633, 0)); [-1, 1].forEach(k => P(GL, BX(.04, .006, .05), '#fff1c2', M4(.4, 1.617, k * .055))); // 前頂燈
-  // 後照鏡：底座、桿、鏡身（朝駕駛偏 .15）、鏡面
-  P(A, RB(.05, .02, .06, .008), BLK, M4(.485, 1.642, 0)); P(A, CY(.008, .008, .075, 6), BLK, M4(.5, 1.602, 0, 0, 0, .43)); P(A, RB(.035, .072, .26, .016), '#2b2f36', M4(.515, 1.535, 0, 0, -.15, 0)); P(LF, BX(.004, .056, .236), '#c3d6e6', M4(.5, 1.535, -.002, 0, -.15, 0)); // 鏡面（固定補光，看起來會反光）
+  // 後照鏡：底座、桿、鏡身、鏡面。鏡身朝後座的乘客（玩家）轉 .155、往下傾 .10：右後座的眼睛照過去，反射穿過後車窗正中間、往正後方略低於水平
+  // （原本朝駕駛偏 −.15：鏡子會照出來以後（cabMirrorDraw），從後座看只照到司機的帽子和車頂）。CABM_ROT 是同一個角度，鏡面跟著轉
+  P(A, RB(.05, .02, .06, .008), BLK, M4(.485, 1.642, 0)); P(A, CY(.008, .008, .075, 6), BLK, M4(.5, 1.602, 0, 0, 0, .43)); P(A, RB(.035, .072, .26, .016), '#2b2f36', M4(.515, 1.535, 0, 0, CABM_ROT[0], CABM_ROT[1])); P(LF, BX(.004, .056, .236), '#c3d6e6', M4(.5, 1.535, -.002, 0, CABM_ROT[0], CABM_ROT[1])); // 鏡面底（沒在照的時候：固定補光，看起來會反光）
 
   /* ---------- 平安符（後照鏡下：紅繩、史萊姆珠、紅布袋、流蘇；吊點在原點、往 −y 垂）---------- */
   P(CL, BX(.003, .07, .003), '#dc2626', M4(0, -.035, 0)); P(CL, SP(.022, 12, 9), '#86efac', M4(0, -.088, 0, 0, 0, 0, 1, .82, 1));
@@ -212,7 +213,102 @@ function cabInnerBuild() {
   };
   lam.customProgramCacheKey = () => 'cabLift3';
   g.traverse(o => { o.layers.mask = 9; if (o.isMesh) { o.material = lam; o.castShadow = false; const ge = o.geometry; if (!ge.attributes.aGlow) ge.setAttribute('aGlow', new THREE.BufferAttribute(new Float32Array(ge.attributes.position.count), 1)); } });
+  cabMirrorBuild(g); // 後照鏡的鏡面（照得出車後面）：在上面的 traverse 之後才加，材質不被換成 Lambert
 }
+
+/* ---------- 後照鏡的鏡面（照得出後面的東西）----------
+   做法：平面鏡。玩家的眼睛對鏡面做對稱＝虛擬眼睛，從虛擬眼睛「穿過鏡面」看出去的畫面畫進一張小圖（離軸投影：視錐剛好框住鏡面四個角，
+   鏡面就是近裁切面，鏡子後面的擋風玻璃、儀表板不會畫進去），鏡面左右翻過來貼上。頭一轉、車一動，鏡子裡的後座、後車窗、路、史萊姆都跟著變。
+   畫的時候只畫鏡子框到的那一小塊，draw call 很少；而且只有坐在車上、鏡子在畫面裡才畫。
+   小圖標成 isXRRenderTarget、色彩空間 sRGB：three 畫它的時候用和畫到螢幕完全一樣的色調映射與色彩空間，
+   不會替每個材質再編一套「畫到小圖用」的著色器（那會是一百多個，第一次看後照鏡就卡好幾秒）。鏡面用自己的小著色器，直接把小圖的顏色輸出。
+   三種模式（CABM.mode）：
+   real＝桌機：小圖 320×72，跑得到 45 FPS 以上每格更新，不然隔一格；
+   lite＝手機、省電畫質：小圖 160×36、每 3 格更新一次、只畫 80 m 內；
+   fake＝軟體繪圖（沒有顯示卡）、自動畫質已經降到最低、或搭車時鏡子讓畫面掉到 30 FPS 以下：不另外畫場景，
+        鏡面自己的著色器畫一個「後車窗」：天空顏色跟著時段與隧道、路面的分隔線跟著車速往後流、兩邊是車內的顏色與頭枕。 */
+const CABM_ROT = [.155, .10]; // 鏡身的 ry、rz（見 cabInnerBuild 的後照鏡）：右後座的眼睛照過去，反射往正後方、略低於水平（地平線在鏡子中間偏上）
+const CABM = { mode: '', mesh: null, rt: null, cam: null, n: 0, ms: 0, slow: 0, on: false, v: [], m: null };
+function cabMirrorMode() {
+  const soft = typeof GFX !== 'undefined' && GFX.weak === 'soft', low = typeof QL !== 'undefined' && QL.lvl >= QL.max;
+  return soft || low || CABM.slow >= 3 ? 'fake' : LOW ? 'lite' : 'real';
+}
+function cabMirrorBuild(g) {
+  const W2 = .232, H2 = .052, u = CABM.u = { map: { value: null }, mode: { value: 1 }, top: { value: new THREE.Color('#5ea7d6') }, bot: { value: new THREE.Color('#cfe6dc') }, t: { value: 0 }, spd: { value: 0 }, dark: { value: 0 } };
+  const mat = new THREE.ShaderMaterial({ uniforms: u, toneMapped: false, fog: false,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    // 小圖裡已經是畫到螢幕用的顏色（色調映射＋sRGB）：直接輸出。fake：在 sRGB 空間畫一個後車窗
+    fragmentShader: `uniform sampler2D map; uniform float mode, t, spd, dark; uniform vec3 top, bot; varying vec2 vUv;
+      float box(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+      void main(){
+        vec2 uv = vUv; vec3 c;
+        if (mode < .5) c = texture2D(map, vec2(1.0 - uv.x, uv.y)).rgb;
+        else {
+          vec3 sk = pow(mix(bot, top, smoothstep(.45, 1.0, uv.y)), vec3(1.0 / 2.2)), road = vec3(.36, .37, .4);
+          c = sk; if (uv.y < .45) { c = mix(road, sk, .15); float d = fract(uv.y * 9.0 + t * spd * .35); if (abs(uv.x - .5) < .012 + (.45 - uv.y) * .05 && d < .5) c = vec3(.92, .9, .8); }
+          float win = box(vec2((uv.x - .5) * 4.46, uv.y - .58), vec2(1.55, .34), .12);
+          vec3 cab = vec3(.42, .39, .34); c = mix(c, cab, smoothstep(-.01, .01, win));
+          for (int i = 0; i < 2; i++) { float hx = i == 0 ? -.85 : .85; float hr = box(vec2((uv.x - .5) * 4.46 - hx, uv.y - .2), vec2(.38, .16), .14); c = mix(c, vec3(.93, .9, .82), 1.0 - smoothstep(-.01, .01, hr)); }
+          c *= 1.0 - .8 * dark;
+        }
+        gl_FragColor = vec4(c * vec3(.93, .96, 1.0), 1.0);
+      }` });
+  const mg = new THREE.Group(); mg.position.set(.5, 1.535, -.002); mg.rotation.set(0, CABM_ROT[0], CABM_ROT[1]); g.add(mg);
+  const m = CABM.mesh = new THREE.Mesh(new THREE.PlaneGeometry(W2, H2), mat); m.position.x = -.0045; m.rotation.y = -Math.PI / 2; m.layers.mask = 9; m.visible = false; mg.add(m); // 鏡身的背面在 −.0025：鏡面要明顯在它前面，不然兩個面搶深度，中間一塊被深色鏡身蓋住
+  CABM.size = [W2, H2];
+}
+// 每格畫世界之前（game.js 的 worldDraw）：坐在車上、鏡子在畫面裡、鏡面朝著眼睛，才更新鏡子裡的畫面
+const CABM_V = [...Array(14)].map(() => new THREE.Vector3()), CABM_F = new THREE.Frustum(), CABM_PM = new THREE.Matrix4(), CABM_B = new THREE.Matrix4();
+function cabMirrorDraw(dt) {
+  const M = CABM, m = M.mesh; if (!m) return; const R = RIDE, I = INNER;
+  const ride = R.on && I.g && I.g.visible && I.g.parent === R.cab;
+  if (!ride) { m.visible = false; M.slow = 0; M.mode = ''; return; }
+  if (!M.mode) M.mode = cabMirrorMode();
+  m.visible = true; const u = M.u, mode = M.mode;
+  m.updateWorldMatrix(true, false);
+  // 鏡面四個角（世界座標）、法線、眼睛
+  const [pa, pb, pc, n, e, ve, tmp] = CABM_V, hw = M.size[0] / 2, hh = M.size[1] / 2;
+  pa.set(-hw, -hh, 0).applyMatrix4(m.matrixWorld); pb.set(hw, -hh, 0).applyMatrix4(m.matrixWorld); pc.set(-hw, hh, 0).applyMatrix4(m.matrixWorld);
+  n.subVectors(pb, pa).cross(tmp.subVectors(pc, pa)).normalize(); e.setFromMatrixPosition(W.cam.matrixWorld);
+  const dEye = tmp.subVectors(e, pa).dot(n);
+  // 鏡子在不在畫面裡（背對眼睛、不在視錐裡就不畫，省下整次 render）
+  CABM_PM.multiplyMatrices(W.cam.projectionMatrix, W.cam.matrixWorldInverse); CABM_F.setFromProjectionMatrix(CABM_PM);
+  if (dEye <= .01 || !CABM_F.intersectsObject(m)) return;
+  // fake：天空顏色、時間、車速、暗度（夜晚、隧道）
+  const sky = W.sky && W.sky.material.uniforms; if (sky) { u.top.value.copy(sky.top.value); u.bot.value.copy(sky.bot.value); }
+  u.t.value += dt; u.spd.value = Math.abs(R.v || 0); u.dark.value = Math.min(1, Math.max(DN.night * .85, R.k || 0));
+  if (mode === 'fake') { u.mode.value = 1; return; }
+  // 多久更新一次：real 跑得到 45 FPS 每格、不然隔一格；lite 每 3 格
+  const every = mode === 'lite' ? 3 : BG.fdt > 1 / 45 ? 2 : 1; if (++M.n % every && u.mode.value < .5) return;
+  if (!M.rt) {
+    const [w, h] = mode === 'lite' ? [160, 36] : [320, 72];
+    M.rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: true }); M.rt.texture.colorSpace = THREE.SRGBColorSpace; M.rt.isXRRenderTarget = true; // 見上面：和螢幕同一套著色器
+    M.cam = new THREE.PerspectiveCamera(); M.cam.matrixAutoUpdate = false; u.map.value = M.rt.texture;
+  }
+  // 虛擬眼睛＝眼睛對鏡面的對稱點；從虛擬眼睛看過去鏡面的左右是反的：pa'＝pb、pb'＝pa、pc'＝pb＋(pc−pa)
+  ve.copy(e).addScaledVector(n, -2 * dEye);
+  const [, , , , , , , a2, rx, ry, rz, va, vb, vc] = CABM_V, b2 = pa, c2 = tmp.copy(pb).add(pc).sub(pa); a2.copy(pb);
+  rx.subVectors(b2, a2).normalize(); ry.subVectors(c2, a2).normalize(); rz.crossVectors(rx, ry);
+  va.subVectors(a2, ve); vb.subVectors(b2, ve); vc.subVectors(c2, ve); const d = -va.dot(rz);
+  if (d < .02) return;
+  const near = d + .003, k = near / d, // 近裁切面在鏡面往車內 3 mm：鏡子自己的外殼（背面幾乎貼著鏡面）不會被畫進鏡子裡
+    far = mode === 'lite' ? 80 : 300, cam = M.cam;
+  cam.projectionMatrix.makePerspective(rx.dot(va) * k, rx.dot(vb) * k, ry.dot(vc) * k, ry.dot(va) * k, near, far); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+  cam.matrix.makeBasis(rx, ry, rz).setPosition(ve); cam.matrixWorldNeedsUpdate = true; cam.layers.mask = W.cam.layers.mask;
+  // 畫：鏡面自己、鏡頭上的手（沒有身體，照出來是一隻浮在空中的手）先藏起來；陰影貼圖沿用這一格的
+  const r = W.r, sm = r.shadowMap, au = sm.autoUpdate, nu = sm.needsUpdate, kids = W.cam.children, vis = M.v; vis.length = 0;
+  for (const c of kids) { vis.push(c.visible); c.visible = false; }
+  m.visible = false; sm.autoUpdate = false; sm.needsUpdate = false;
+  const t0 = performance.now();
+  try { r.setRenderTarget(M.rt); r.render(W.scene, cam); } finally {
+    r.setRenderTarget(null); sm.autoUpdate = au; sm.needsUpdate = nu; m.visible = true; for (let i = 0; i < kids.length; i++) kids[i].visible = vis[i];
+  }
+  u.mode.value = 0;
+  // 鏡子太花時間、畫面又掉到 30 FPS 以下：連續 3 秒就改用 fake（這趟車剩下的路程）
+  M.ms += (performance.now() - t0 - M.ms) * .1;
+  if (BG.fdt > 1 / 30 && M.ms > 3) { if ((M.slowT = (M.slowT || 0) + dt) > 3) { M.slow = 3; M.mode = 'fake'; console.info('後照鏡改用省電畫法（這台電腦畫鏡子太吃力）'); } } else M.slowT = 0;
+}
+function cabMirrorInfo() { return CABM.mesh ? { mode: CABM.mode || '—', ms: +CABM.ms.toFixed(2), rt: CABM.rt ? CABM.rt.width + '×' + CABM.rt.height : '' } : null; }
 
 // 減少動態：MediaQueryList 第一次用到時建一次就留著（.matches 會跟著系統設定即時變，不必掛 change 監聽）；
 // game.js 的 RM() 每次都 new 一個，車內、placeCab、rideStep 每格都要問，改用這個不再每格配置
