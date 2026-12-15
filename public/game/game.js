@@ -1136,14 +1136,18 @@ function H0(x, z) {
   const fl = 1 - smooth(16, 26, Math.hypot(x, z)); h = h * (1 - fl) + .25 * fl;
   // 山脊是完整的一圈（第 4 堂：隘口改成山洞，從中央平地再也看不穿到下一區）
   const ridge = Math.exp(-((r - 54) ** 2) / 34) * (13 + fbm(x * .07, z * .07, 5) * 9); h += ridge;
-  h += smooth(160, 182, r) * (18 + fbm(x * .03, z * .03, 8) * 24);
+  const rim = smooth(160, 182, r) * (18 + fbm(x * .03, z * .03, 8) * 24); h += rim;
   // 各區之間的分隔山脈（沿對角線），讓海岸、火山、雪原各自獨立
-  const outer = smooth(56, 68, r), dg = (ax - az) / 1.4142;
-  h += Math.exp(-(dg * dg) / 50) * outer * (22 + fbm(x * .05, z * .05, 17) * 14);
+  const outer = smooth(56, 68, r), dg = (ax - az) / 1.4142, split = Math.exp(-(dg * dg) / 50) * outer * (22 + fbm(x * .05, z * .05, 17) * 14);
+  h += split;
   // 南方沒有隘口，整片是高山
   if (z > 0 && az > ax) h += smooth(56, 72, az) * (20 + fbm(x * .04, z * .04, 19) * 18);
   // 海岸：沙灘更寬，海在更東邊
   const sea = smooth(128, 144, x); h = h * (1 - sea) - 2.8 * sea;
+  // 分隔山脈一路伸進海裡到地圖角落（海岸兩端的岩岬），外圈的山只留南北兩邊（火山東北角的北緣）、正東的海平線照舊開闊。
+  // 原本整片被海壓平：海岸兩端、火山東北角的淺水裡，區界（regionOK、地圖邊）變成看不見的空氣牆，沿著邊界走會被夾在空氣牆和深水之間的尖角裡。
+  // 岩岬不能在海裡沉下去：沉下去的尖端周圍一定有一圈淺水，又是一個空氣牆的角落
+  if (sea > 0) h += (split + rim * smooth(-6, 6, az - ax)) * sea;
   // 火山：主峰移到更北邊並加大
   const vn = smooth(62, 84, -z), vd = Math.hypot(x, z + 130); h += Math.max(0, 34 * (1 - vd / 36)) * vn; if (vd < 5) h -= (5 - vd) * 2.4 * vn;
   // 雪原：起伏更大的丘陵
@@ -4787,7 +4791,8 @@ function tryMove(dx, dz) {
   let nx = P.x + dx, nz = P.z + dz; const hi = ISLE.high, h0 = G(P.x, P.z, P.y), ov0 = WALK_OV, h1 = G(nx, nz, P.y), s1 = WALK_ON, d = Math.hypot(dx, dz) || 1e-6; // 帶腳的高度：橋面上的坡度用橋面算，橋底下用地形算
   // 前面的表面跨不上去、又會插進身體（溪中間的踏腳石、低矮的橋身、拱腳）：像撞到石頭一樣停住。比的是「插多深」而不是「有沒有插到」：
   // 已經卡在裡面的人（傳送、舊存檔）往外走會越來越淺、走得出來；原本只要這一點擋到就放行，在拱底下跳起來擋到一下，落地後就一路穿過橋身
-  if (h1 < -2.2 || WALK_OV > ov0 + 1e-4) return false;
+  // 深水（地面低於 −2.2）走不進去；已經在深水裡（被碰撞推出去、舊存檔）的人往淺的地方走要放行，不然每一步都還是「深水」，困在原地
+  if ((h1 < -2.2 && h1 < h0 - 1e-4) || WALK_OV > ov0 + 1e-4) return false;
   // 表面上的陡坡（冰拱圓圓的側面）：每一小步都低於 STEP_UP、跨得上去，一步一步就爬上去了（下面 0.7 公尺外的坡度檢查看不到跨不上去的表面）。
   // 累積「比坡度上限 1.1 多爬的高度」，超過一個台階就停住：台階一次 0.45 照樣跨得上去，走平路慢慢消掉；只看踩在表面上（或正要踩上去）的時候，地形照舊
   const cl = P.ground && (s1 || P.surf) ? Math.max(0, P.climb + h1 - h0 - 1.1 * d) : 0; if (cl > STEP_UP) return false;
@@ -4825,7 +4830,9 @@ function playerStep(dt) {
   // 加速度與摩擦：起步與停下都有一點慣性，空中轉向較弱
   const acc = (P.ground ? ((f || s) ? 34 : 26 * caveSlip()) : (IM ? IM.airAcc : 7)) * dt; let ex = wx - P.vx, ez = wz - P.vz; const el = Math.hypot(ex, ez); if (el > acc && el > 1e-6) { ex *= acc / el; ez *= acc / el; }
   P.vx += ex; P.vz += ez; if (IM && (IM.ax || IM.az)) { P.vx += IM.ax * dt; P.vz += IM.az * dt; } if (Math.abs(P.vx) < 1e-3) P.vx = 0; if (Math.abs(P.vz) < 1e-3) P.vz = 0;
-  if (P.vx && !tryMove(P.vx * dt, 0)) P.vx = 0; if (P.vz && !tryMove(0, P.vz * dt)) P.vz = 0;
+  // 先整步斜著走；被擋住才拆成 x、z 兩步（沿牆滑）。只拆成兩步的話，夾在兩種擋法之間的尖角（區界＋深水：海岸兩端、火山東北角）
+  // 會兩步都被擋——x 那步撞到區界、z 那步踩進深水——人就困在角落裡出不來，其實斜著退回去的那一點完全可以站
+  if ((P.vx || P.vz) && !(P.vx && P.vz && tryMove(P.vx * dt, P.vz * dt))) { if (P.vx && !tryMove(P.vx * dt, 0)) P.vx = 0; if (P.vz && !tryMove(0, P.vz * dt)) P.vz = 0; }
   P.jb = Math.max(0, P.jb - dt); P.coy = P.ground ? .12 : Math.max(0, P.coy - dt);
   if (P.jb > 0 && P.coy > 0 && !(IM && IM.noJump)) { P.vy = IM && IM.jv ? IM.jv : (P.sneak ? 5.6 : 7.2); P.ground = false; P.coy = 0; P.jb = 0; sfx.jump(); }
   const vy0 = P.vy, y0 = P.y; P.vy -= 22 * (IM ? IM.gk : 1) * dt; if (IM) { P.vy += IM.ay * dt; P.vy = clamp(P.vy, IM.vmin, IM.vmax); } P.y += P.vy * dt; // 空島：重力倍率、氣流往上托、終端速度
@@ -6527,6 +6534,7 @@ function admAct(k) {
   else if (cmd === 'god') return typeof godToggle === 'function' ? godToggle() : toast('上帝視角還沒載入，重新整理再試一次'); // 上帝視角（admin-god.js）：開＝收起筆記本開始飛；關＝落到腳下最近的地面
   else if (cmd === 'tp') return admTeleport(arg);
   else if (cmd === 'slimes') { const zid = inCity() ? null : domBiome(P.x, P.z); if (!zid) return toast('大城市裡沒有史萊姆'); for (let i = 0; i < 5; i++) { const a = rnd(0, PI2), r = rnd(4, 9); spawnSlime(zid, [P.x + Math.cos(a) * r, P.z + Math.sin(a) * r]); } toast('在附近生成 5 隻史萊姆'); }
+  else if (cmd === 'fps' && typeof perfHud === 'function') { W.admFps = !W.admFps; perfHud(W.admFps); toast(W.admFps ? '顯示效能監測' : '隱藏效能監測'); } // 完整的效能面板（perf-hud.js）
   else if (cmd === 'fps') { W.admFps = !W.admFps; let el = document.getElementById('admFps'); if (!el) { el = document.createElement('div'); el.id = 'admFps'; document.body.appendChild(el); } el.hidden = !W.admFps; toast(W.admFps ? '顯示 FPS' : '隱藏 FPS'); }
   renderTop(); renderHotbar(true); objSig = ''; renderObjective(); save(); ui('admin');
 }
