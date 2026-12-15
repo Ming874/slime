@@ -60,6 +60,9 @@
     ext: 2.5,           // 橋頭往島裡多伸（m）：外緣起伏不會在橋頭留縫
     ov: .3,             // 橋的直帶子段與段重疊（m）
     segL: 2,            // 橋的直帶子每段長（m）
+    nearW: 3,           // 找「最近的中心線位置」時，往這段直帶子前後多找幾公尺（轉彎時重疊的兩段才會找到同一點）
+    turnR: 3,           // 轉彎半徑小於這個（m）＝急彎：彎心填平、內側不放雲邊（目前只有崖壁步道的三個折返處）
+    turnIn: 1.5, turnF: 4, // 急彎內側的雲邊：離急彎 turnIn 公尺內完全收平，到 turnF 公尺才長回原本的高度（切彎出來的人不會一頭撞上）
     rimW: .5, rimH: .5, // 雲邊寬、高（m）：高 0.5 > 跨步 0.45＝擋住走，跳得過（W-2）
     rimFade: 1.6,       // 雲邊在橋頭幾公尺內收平（m）
     dip: .12, dipR: 1.2, // 腳下橋面下陷（m）、範圍（m²，exp(−d²/dipR)）
@@ -342,25 +345,66 @@
     const d0 = S[1].clone().sub(S[0]).setY(0).normalize(), d1 = S[n].clone().sub(S[n - 1]).setY(0).normalize();
     const yAtL = l => { if (l <= 0) return S[0].y + s0 * l; if (l >= L) return S[n].y + s1 * (l - L); const f = l / ds, i = Math.min(n - 1, Math.floor(f)), t = f - i; return S[i].y + (S[i + 1].y - S[i].y) * t; };
     const pAtL = l => { if (l <= 0) return [S[0].x + d0.x * l, S[0].z + d0.z * l]; if (l >= L) return [S[n].x + d1.x * (l - L), S[n].z + d1.z * (l - L)]; const f = l / ds, i = Math.min(n - 1, Math.floor(f)), t = f - i; return [S[i].x + (S[i + 1].x - S[i].x) * t, S[i].z + (S[i + 1].z - S[i].z) * t]; };
-    const o = { k, B, L, n, S, ds, yAtL, pAtL, hw: B.w / 2, open: brOpen(k), stone: k === 'stair' || k === 'cliff' };
+    // 離 (x, z) 最近的中心線位置：只找 l 在 l0～l1 之間的那幾小段（0.5 m 一段）。回傳 [l, 距離]（寫進 out，不產生陣列）
+    const nearL = (x, z, l0, l1, out) => {
+      const i0 = Math.max(0, Math.floor(l0 / ds)), i1 = Math.min(n - 1, Math.ceil(l1 / ds)); let bd = Infinity, bl = 0;
+      for (let i = i0; i <= i1; i++) {
+        const a = S[i], b = S[i + 1], ex = b.x - a.x, ez = b.z - a.z, e2 = ex * ex + ez * ez || 1, u = Math.min(1, Math.max(0, ((x - a.x) * ex + (z - a.z) * ez) / e2));
+        const qx = a.x + ex * u - x, qz = a.z + ez * u - z, d = qx * qx + qz * qz; if (d < bd) { bd = d; bl = (i + u) * ds; }
+      }
+      out[0] = bl; out[1] = Math.sqrt(bd); return out;
+    };
+    // 每個取樣點的有號曲率（水平面上，左轉為正，1/m）：前後各 1 m 的三點算外接圓
+    const tk = new Float32Array(n + 1), h = Math.max(1, Math.round(1 / ds));
+    for (let i = h; i <= n - h; i++) {
+      const a = S[i - h], b = S[i], c = S[i + h], ux = b.x - a.x, uz = b.z - a.z, vx = c.x - b.x, vz = c.z - b.z;
+      const den = Math.hypot(ux, uz) * Math.hypot(vx, vz) * Math.hypot(c.x - a.x, c.z - a.z); tk[i] = den > 1e-9 ? 2 * (ux * vz - uz * vx) / den : 0;
+    }
+    // 離最近的急彎（曲率 ≥ 1/WD.turnR）多遠（m）、那個急彎往哪邊轉（曲率帶正負）：往前後各找 WD.turnF 公尺
+    const tD = new Float32Array(n + 1).fill(Infinity), tK = new Float32Array(n + 1), w = Math.round(WD.turnF / ds);
+    for (let i = 0; i <= n; i++) for (let j = Math.max(0, i - w); j <= Math.min(n, i + w); j++) {
+      if (Math.abs(tk[j]) < 1 / WD.turnR) continue; const dd = Math.abs(i - j) * ds; if (dd < tD[i] || (dd === tD[i] && Math.abs(tk[j]) > Math.abs(tK[i]))) { tD[i] = dd; tK[i] = tk[j]; }
+    }
+    const ix = l => Math.max(0, Math.min(n, Math.round(l / ds))), turnD = l => tD[ix(l)], kAtL = l => tK[ix(l)];
+    const o = { k, B, L, n, S, ds, yAtL, pAtL, nearL, kAtL, turnD, hw: B.w / 2, open: brOpen(k), stone: k === 'stair' || k === 'cliff' };
     ST.br[k] = o; return o;
   }
-  // 物理：切成 ~2 m 一段的直帶子（isleStrip），頭尾往島裡多伸 2.5 m
+  // 急彎（轉彎半徑 < WD.turnR）的內側：回傳 [內側雲邊的高度倍率 0～1, 這一點最遠可以離中線多遠]；不是急彎內側回 [1, 半寬]。
+  // 人在折返處一定會切內側走，內側那道 0.5 m 的雲邊會把人擋住（崖壁步道的折返處）；內側是同一個彎的另一邊，不會掉下去。
+  // 彎上（曲率夠大的那幾點）內側可以走到彎心（填平中間那個小洞）；出彎以後內側雲邊慢慢長回來（WD.turnIn～WD.turnF）
+  const INR = [1, 0];
+  function brInner(o, l, x, z) {
+    INR[0] = 1; INR[1] = o.hw; if (l < 0 || l > o.L) return INR; const dd = o.turnD(l); if (!(dd <= WD.turnF)) return INR;
+    const kk = o.kAtL(l), [cx, cz] = o.pAtL(l), [x2, z2] = o.pAtL(l + .3), tx = x2 - cx, tz = z2 - cz, tl = Math.hypot(tx, tz) || 1;
+    if (((x - cx) * -tz + (z - cz) * tx) / tl * kk <= 0) return INR;
+    INR[0] = sm(WD.turnIn, WD.turnF, dd); if (dd === 0) INR[1] = Math.max(o.hw, 1 / Math.abs(kk) + .15); return INR;
+  }
+  // 物理：切成 ~2 m 一段的直帶子（isleStrip），頭尾往島裡多伸 2.5 m。
+  // 帶子只決定「哪裡有橋」的範圍；點的高度、離中心線多遠（雲邊）都看整條中心線上最近的那一點（只找這段前後 WD.nearW 公尺）。
+  // 原本用「投影到這段直帶子上的比例」：轉彎時前後兩段重疊，同一個點兩段算出不同高度（崖壁步道的折返處差到 1.8 m），
+  // 高的那段在 G 裡變成跨不上去的實心＝一道牆，走到轉彎就卡住；從上往下走則會踩到低的那段、掉下去
   function brWalk(o) {
-    const m = Math.max(1, Math.ceil(o.L / WD.segL)), seg = o.L / m, hw = o.hw, u = ST.dipU.value;
+    const m = Math.max(1, Math.ceil(o.L / WD.segL)), seg = o.L / m, hw = o.hw, u = ST.dipU.value, q = [0, 0];
     const rimF = l => sm(.2, WD.rimFade, l) * sm(.2, WD.rimFade, o.L - l);
     for (let j = 0; j < m; j++) {
       const la = j * seg - (j === 0 ? WD.ext : WD.ov), lb = (j + 1) * seg + (j === m - 1 ? WD.ext : WD.ov), len = lb - la;
       const [ax, az] = o.pAtL(la), [bx, bz] = o.pAtL(lb), dx = bx - ax, dz = bz - az, dl = Math.hypot(dx, dz) || 1;
       const isl = j === 0 ? ST.I[o.B.from] : j === m - 1 ? ST.I[o.B.to] : null; // 頭尾延長段：島面在的地方交給島（只補島緣的縫）
+      // (t, s) → 這一點在中心線上的位置 l 與離中心線的距離（寫進 q）；頭尾延長段（中心線外）照直帶子算
+      const at = (t, s) => {
+        const lc = la + t * len; if (lc < 0 || lc > o.L) { q[0] = lc; q[1] = Math.abs(s); return q; }
+        return o.nearL(ax + dx * t + s * dz / dl, az + dz * t - s * dx / dl, la - WD.nearW, lb + WD.nearW, q);
+      };
       isleStrip(o.k, ax, az, bx, bz, hw, (t, s) => {
         if (!o.open) return null;
-        const l = la + t * len; let y = o.yAtL(l);
+        const [l, d] = at(t, s), [rimK, dMax] = brInner(o, l, ax + dx * t + s * dz / dl, az + dz * t - s * dx / dl);
+        if (d > dMax) return null; // 轉彎外側：直帶子比彎過去的橋面寬出來的那一角不算；急彎內側算到彎心（填平）
+        let y = o.yAtL(l);
         if ((l < 0 || l > o.L) && isl && isl.top(ax + dx * t + s * dz / dl, az + dz * t - s * dx / dl) != null) return null;
-        if (Math.abs(s) > hw - WD.rimW) y += WD.rimH * rimF(l);
-        if (u.w > 0) { const dx = P.x - (ax + (bx - ax) * t), dz = P.z - (az + (bz - az) * t), dd = dx * dx + dz * dz; if (dd < 6) y -= u.w * Math.exp(-dd / WD.dipR); }
+        if (d > hw - WD.rimW && rimK > 0) y += WD.rimH * rimF(l) * rimK;
+        if (u.w > 0) { const [cx, cz] = o.pAtL(l), ex = P.x - cx, ez = P.z - cz, dd = ex * ex + ez * ez; if (dd < 6) y -= u.w * Math.exp(-dd / WD.dipR); }
         return y;
-      }, o.stone ? 'rock' : 'cloud', t => o.yAtL(la + t * len) - WD.botBr);
+      }, o.stone ? 'rock' : 'cloud', (t, s) => o.yAtL(at(t, s)[0]) - WD.botBr);
     }
   }
   // 畫面：通的橋＝一條軟雲帶（橫切面掃過中心線）＋兩側雲團；不通的＝一段一段斷開的雲
@@ -382,9 +426,9 @@
     const np = prof.length, l0 = -1, l1 = o.L + 1, rows = Math.ceil((l1 - l0) / (LOW ? 1.6 : .7)) + 1, pos = [], col = [], idx = []; // LOW 每 1.6 m 一圈（雲橋合成網格在 LOW 約 1.5 萬 → 1 萬三角形）
     for (let r = 0; r < rows; r++) {
       const l = l0 + (l1 - l0) * r / (rows - 1), [x, z] = o.pAtL(l), [x2, z2] = o.pAtL(l + .3), dx = x2 - x, dz = z2 - z, d = Math.hypot(dx, dz) || 1, nx = -dz / d, nz = dx / d, y = o.yAtL(l);
-      const rf = sm(.2, WD.rimFade, l) * sm(.2, WD.rimFade, o.L - l);
+      const rf = sm(.2, WD.rimFade, l) * sm(.2, WD.rimFade, o.L - l), on = l >= 0 && l <= o.L, kk = on ? o.kAtL(l) : 0, ik = on && o.turnD(l) <= WD.turnF ? sm(WD.turnIn, WD.turnF, o.turnD(l)) : 1;
       for (let p = 0; p < np; p++) {
-        let [s, dy] = prof[p]; if (dy > .1) dy = .02 + (dy - .02) * rf;
+        let [s, dy] = prof[p]; if (dy > .1) dy = .02 + (dy - .02) * rf * (s * kk > 0 ? ik : 1); // 急彎內側的雲邊收平、出彎慢慢長回來（和物理 brInner 一致）
         const wob = .05 * Math.sin(r * 1.7 + p * 2.1) + (dy < -.2 ? .12 * Math.sin(r * .9 + p) : 0);
         pos.push(x + nx * s, y + dy + wob, z + nz * s);
         const c = dy < -.2 ? under : Math.abs(s) > hw - WD.rimW ? side : top; col.push(c.r, c.g, c.b);
@@ -396,7 +440,8 @@
     const pk = LOW ? 1.2 : 1; // LOW：雲團隔 2.4 m、大一點
     for (let l = .6; l < o.L - .4; l += LOW ? 2.4 : 1.7) {
       const [x, z] = o.pAtL(l), [x2, z2] = o.pAtL(l + .3), dx = x2 - x, dz = z2 - z, d = Math.hypot(dx, dz) || 1, nx = -dz / d, nz = dx / d, y = o.yAtL(l);
-      for (const sg of [-1, 1]) parts.push([new THREE.IcosahedronGeometry(1, PD()), CLOUD_C[(l | 0) % 3], M4(x + nx * sg * (hw + .1), y + .15, z + nz * sg * (hw + .1), 0, rd() * 3, 0, (.75 + rd() * .3) * pk, .5, (.75 + rd() * .3) * pk)]);
+      const kk = o.kAtL(l), tight = o.turnD(l) < WD.turnIn;
+      for (const sg of [-1, 1]) { const r1 = rd(), r2 = rd(), r3 = rd(); if (tight && sg * kk > 0) continue; parts.push([new THREE.IcosahedronGeometry(1, PD()), CLOUD_C[(l | 0) % 3], M4(x + nx * sg * (hw + .1), y + .15, z + nz * sg * (hw + .1), 0, r1 * 3, 0, (.75 + r2 * .3) * pk, .5, (.75 + r3 * .3) * pk)]); } // 急彎內側不放雲團（會落在彎心的路面上）
       if (rd() < .5) parts.push([new THREE.IcosahedronGeometry(1, PD()), CLOUD_C[2], M4(x, y - 1.2 - rd() * .4, z, 0, rd() * 3, 0, 1.1, .6, 1.1)]);
     }
     return cat([g, mergeParts(parts, true)]);
