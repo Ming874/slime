@@ -42,7 +42,7 @@ const ACMD_CMDS = [
   { n: 'save', a: '', d: '立刻存檔並上傳雲端', k: ['存檔', '儲存'], run: () => acmdSave() },
   { n: 'heal', a: '', d: '體溫回滿、解除凍僵', k: ['解凍', '體溫', '回復'], run: () => acmdAdm('warm') },
   { n: 'slimes', a: '[數量]', d: '在身邊生成史萊姆（預設 5 隻）', k: ['史萊姆', '生成'], max: 1, args: j => j === 0 ? acmdNums([5, 10, 20]) : [], run: a => acmdSlimes(a[0]) },
-  { n: 'fps', a: '', d: '顯示／隱藏 FPS 與繪製次數', k: ['效能', '幀率'], run: () => acmdAdm('fps') },
+  { n: 'fps', a: '', d: '顯示／隱藏效能監測（FPS、GPU 或 CPU 繪圖、每格時間、瓶頸）', k: ['效能', '幀率', '效能監測', 'GPU', 'CPU'], run: () => acmdAdm('fps') },
 ];
 
 /* ---------- 小工具 ---------- */
